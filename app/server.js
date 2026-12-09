@@ -7,7 +7,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
-const { stages, PIPELINE, productMd } = require('./lib/prompts');
+const { stages, pipelineFor, productMd } = require('./lib/prompts');
+const settings = require('./lib/settings');
+const MAKE_PHOTO = path.join(__dirname, 'tools', 'make-photo.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const KIT = ROOT; // .claude/skills and .claude/agents live here
@@ -74,6 +76,7 @@ async function health() {
     git: { ok: !!git, path: git && git[0] },
     chrome: { ok: chromePaths.some(p => fs.existsSync(p)) },
     skills,
+    photoKey: { ok: settings.publicView().hasKey },
     sitesFolder: SITES,
   };
 }
@@ -133,7 +136,8 @@ function projectView(slug) {
     running: job ? { stage: job.stage, queue: job.queue, startedAt: job.startedAt } : null,
     previewUrl: p.previewPort ? `http://localhost:${p.previewPort}/` : null,
     stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.title])),
-    pipeline: PIPELINE,
+    pipeline: pipelineFor(p.brief, photos.length > 0),
+    photoKey: settings.publicView().hasKey,
   };
 }
 
@@ -211,7 +215,7 @@ function runOnce(slug, stageKey, extra) {
   return new Promise(async (resolve) => {
     const p = readProject(slug);
     const port = await ensurePreview(p);
-    const ctx = { previewUrl: `http://localhost:${port}/` };
+    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO };
     const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx);
     if (!claudeBin) claudeBin = await findClaude();
     if (!claudeBin) { emit(slug, { kind: 'error', text: 'Claude Code was not found on this computer. See the setup steps in the README.' }); return resolve(false); }
@@ -314,6 +318,16 @@ const server = http.createServer(async (req, res) => {
 
     if (parts[1] === 'health') return send(res, 200, await health());
 
+    if (parts[1] === 'settings') {
+      if (req.method === 'PUT') {
+        const b = await readJson(req); const next = {};
+        if (typeof b.geminiApiKey === 'string') next.geminiApiKey = b.geminiApiKey.trim();
+        if (typeof b.imageModel === 'string' && /^[a-z0-9.\-]{3,60}$/.test(b.imageModel)) next.imageModel = b.imageModel;
+        settings.write(next);
+      }
+      return send(res, 200, settings.publicView());
+    }
+
     if (parts[1] === 'projects' && parts.length === 2) {
       if (req.method === 'GET') {
         const list = fs.readdirSync(SITES).filter(validSlug).map(readProject).filter(Boolean)
@@ -341,10 +355,15 @@ const server = http.createServer(async (req, res) => {
       if (jobs.has(slug)) return send(res, 409, { error: 'Claude is already working on this site. Wait for it to finish or press Stop.' });
       const body = await readJson(req);
       let queue;
-      if (body.pipeline) queue = PIPELINE.filter(s => body.all || !readProject(slug).done[s]).map(stage => ({ stage }));
+      if (body.pipeline) {
+        const view = projectView(slug);
+        queue = view.pipeline.filter(s => body.all || !view.done[s]).filter(s => s !== 'genphotos' || view.photoKey).map(stage => ({ stage }));
+        if (view.pipeline.includes('genphotos') && !view.photoKey && !view.done.genphotos) emit(slug, { kind: 'info', text: 'Skipping photo generation: add a Google API key on the Settings page to turn it on.' });
+      }
       else if (stages[body.stage]) queue = [{ stage: body.stage, extra: body.extra }];
       else return send(res, 400, { error: 'Unknown step' });
       if (!queue.length) return send(res, 400, { error: 'Every step has already run.' });
+      if (body.stage === 'genphotos' && !settings.publicView().hasKey) return send(res, 400, { error: 'Add a Google API key on the Settings page first.' });
       if (['pick', 'feedback', 'custom'].includes(body.stage) && !(body.extra || '').trim()) return send(res, 400, { error: 'Please type something first.' });
       runQueue(slug, queue);
       return send(res, 200, { started: queue.map(q => q.stage) });

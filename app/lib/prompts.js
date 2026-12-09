@@ -117,6 +117,23 @@ Leave out any detail marked [not provided] rather than making one up, and tell m
     title: 'Swap in your real photos',
     prompt: () => `My photos are in the photos folder. Replace each placeholder with the best match, crop it to the labeled size, convert it to WebP under 200KB, and write alt text for each one. Put the finished images inside the site folder. Tell me which placeholders still have no photo. ${COMMIT}`,
   },
+  genphotos: {
+    title: 'Generate photos for empty spots',
+    prompt: (b, extra, ctx) => `Some image placeholders on the site have no real photo yet. Fill them with generated photos that suit this business and match the design.
+
+1. Read DIRECTION.md and PRODUCT.md. Write down a short photo style guide first (lighting, colour grading that sits well with the palette, mood, camera feel, setting) and use it for every photo so they all look like one shoot. Save it to photos/generated/STYLE.md.
+2. Find every image placeholder in the site folder and its labeled size. Skip any that already use a real photo, and skip logos, icons and diagrams.
+3. For each remaining placeholder, write a detailed prompt: realistic editorial photography of a scene that fits ${b.business ? `"${b.business}"` : 'the business'} and that section's message, following the style guide. No text, no logos, no brand names, no watermarks, no famous people.
+4. Do NOT generate photos that pretend to show specific real people from the business (team headshots, the owner, named staff, customer testimonial portraits) or real results (before/after shots). Leave those placeholders as they are and list them for me.
+5. Make each photo with this command (pick the aspect ratio closest to the placeholder, then crop):
+   node "${ctx.makePhoto}" --aspect 16:9 --out photos/generated/NAME.png --prompt "YOUR PROMPT"
+   Allowed aspect ratios: 1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9. Run them one at a time. If the command reports an error about the API key or billing, stop and tell me exactly what it said.
+6. Look at each photo. If it looks fake, has garbled text, odd hands or doesn't fit the palette, make it again with a better prompt (at most twice per photo).
+7. Crop each to the labeled size, convert it to WebP under 200KB (for example with npx --yes sharp-cli, or any tool you have), put it in the site folder, and write descriptive alt text.
+8. Save every prompt you used in photos/generated/PROMPTS.md.
+
+Then tell me how many photos you made, and which placeholders still need a real photo. ${COMMIT}`,
+  },
   feedback: {
     title: 'Fix what you don\'t like',
     prompt: (b, extra, ctx) => `Here is what I don't like, in plain words:
@@ -139,6 +156,15 @@ Fix each one. Use Playwright to show me a before and after screenshot of each fi
 // The order of the guide's step-by-step process, after a direction is picked.
 const PIPELINE = ['build', 'review', 'motion', 'test', 'seo'];
 
+// The steps for one site: real photos and generated photos go in right after the build,
+// so the designer review and tests see the finished pictures.
+function pipelineFor(brief, hasPhotos) {
+  const extra = [];
+  if (hasPhotos) extra.push('photos');
+  if (brief.genPhotos !== false && brief.genPhotos !== 'false') extra.push('genphotos');
+  return ['build', ...extra, 'review', 'motion', 'test', 'seo'];
+}
+
 function productMd(b) {
   return `# PRODUCT.md
 
@@ -159,6 +185,7 @@ ${b.action || '[not provided]'}
 - Brands whose look we like: ${b.likes || '[not provided]'}
 - Vibe to avoid: ${b.avoid || '[not provided]'}
 - Taste dials: ${dials(b)}
+- Generate photos if none are supplied: ${b.genPhotos === false || b.genPhotos === 'false' ? 'no' : 'yes'}
 
 ## Contact details
 ${details(b)}
@@ -168,4 +195,4 @@ ${b.extra || '-'}
 `;
 }
 
-module.exports = { stages, PIPELINE, productMd };
+module.exports = { stages, PIPELINE, pipelineFor, productMd };

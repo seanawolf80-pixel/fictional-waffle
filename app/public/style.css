@@ -65,3 +65,5 @@ ol.launch li{margin:6px 0}
 code{background:#efe9df;padding:1px 6px;border-radius:6px;font-size:14px}
 @media (max-width:860px){.layout,.grid2,.grid3{grid-template-columns:1fr}.feed{position:static}main{padding:18px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.tick{display:flex;gap:10px;align-items:flex-start;font-weight:600;margin-top:18px}
+.tick input{width:auto;margin-top:5px;accent-color:var(--accent)}

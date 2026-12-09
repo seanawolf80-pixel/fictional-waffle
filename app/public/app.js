@@ -42,9 +42,11 @@ function briefForm(b = {}) {
   </div>
   <h3 style="margin-top:22px">Taste dials <span class="muted small">(1 to 10, the guide suggests 8 / 4 / 3 for bold but calm)</span></h3>
   ${DIALS.map(d => `<div class="dial"><span>${esc(d.label)} <span class="muted small">${esc(d.hint)}</span></span>
-     <input type="range" min="1" max="10" data-k="${d.key}" value="${esc(b[d.key] || d.def)}" oninput="this.nextElementSibling.textContent=this.value"><b>${esc(b[d.key] || d.def)}</b></div>`).join('')}`;
+     <input type="range" min="1" max="10" data-k="${d.key}" value="${esc(b[d.key] || d.def)}" oninput="this.nextElementSibling.textContent=this.value"><b>${esc(b[d.key] || d.def)}</b></div>`).join('')}
+  <label class="tick"><input type="checkbox" data-k="genPhotos" ${b.genPhotos === false ? '' : 'checked'}>
+    Generate photos if none are supplied <span class="hint">(Claude writes a photo brief that matches your chosen look, and Google's Nano Banana makes the photos. Needs a Google API key in Settings.)</span></label>`;
 }
-const collectBrief = root => Object.fromEntries([...root.querySelectorAll('[data-k]')].map(el => [el.dataset.k, el.value.trim()]));
+const collectBrief = root => Object.fromEntries([...root.querySelectorAll('[data-k]')].map(el => [el.dataset.k, el.type === 'checkbox' ? el.checked : el.value.trim()]));
 function markMissing(root) {
   const b = collectBrief(root); const miss = missingOf(b);
   root.querySelectorAll('[data-k]').forEach(el => el.classList.toggle('missing', miss.some(m => m.key === el.dataset.k)));
@@ -59,9 +61,10 @@ async function home() {
     ['Claude Code', h.claude.ok, h.claude.ok ? h.claude.version : 'Not found. Install it, then run "claude" once in a terminal to sign in.'],
     ['Git', h.git.ok, h.git.ok ? 'installed' : 'Install Git for Windows from git-scm.com/downloads/win (Claude Code on Windows needs it)'],
     ['Google Chrome (for testing)', h.chrome.ok, h.chrome.ok ? 'installed' : 'Install Google Chrome so Claude can test your site'],
+    ['Photo generator (optional)', h.photoKey.ok, h.photoKey.ok ? 'Google API key saved' : 'Add a Google API key in Settings to generate photos'],
     ['Design skills', h.skills.every(s => s.ok), h.skills.every(s => s.ok) ? `${h.skills.length} skills ready` : 'Missing: ' + h.skills.filter(s => !s.ok).map(s => s.name).join(', ')],
   ];
-  const allOk = checks.every(c => c[1]) || (h.node.ok && h.claude.ok);
+  const allOk = h.node.ok && h.claude.ok && h.git.ok;
   $app.innerHTML = `
     <h1>My websites</h1>
     <p class="muted">Fill in a brief, pick a look, and Claude designs, builds, tests and polishes the whole site.</p>
@@ -108,6 +111,33 @@ function newSite() {
   };
 }
 
+// ---------- settings ----------
+async function settingsPage() {
+  const s = await api('/settings');
+  $app.innerHTML = `
+    <h1>Settings</h1>
+    <div class="card"><h2>Photo generator</h2>
+      <p>When a business has no photos, the app can make matching ones with Google's <b>Nano Banana</b> image model. Claude writes a photo brief from your chosen design (colours, mood, lighting) so every photo looks like one shoot, then checks each result.</p>
+      <p class="small muted">Cost: Google charges per photo, paid from your Google account, not your Claude plan. With the recommended model that's roughly 4 to 7 US cents a photo, so a typical site with 8 to 12 photos costs well under 1 US dollar, even with a few redos.</p>
+      <ol class="small">
+        <li>Go to <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with your Google account.</li>
+        <li>Click <b>Create API key</b> and copy it. To make photos, the project needs billing turned on (Google asks you to add a card).</li>
+        <li>Paste it below and press Save. It's stored only on this PC, in <code>${esc(s.file)}</code>, never on GitHub.</li>
+      </ol>
+      <label for="key">Google API key ${s.hasKey ? `<span class="tag ok">saved ${esc(s.keyHint)}</span>` : ''}</label>
+      <input id="key" type="password" autocomplete="off" placeholder="${s.hasKey ? 'Paste a new key to replace the saved one' : 'Paste your key here'}">
+      <label for="model">Image model</label>
+      <select id="model">${s.models.map(m => `<option value="${esc(m.id)}" ${m.id === s.imageModel ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>
+      <div class="row" style="margin-top:14px"><button class="btn" id="save">Save</button>${s.hasKey ? '<button class="btn ghost" id="remove">Remove key</button>' : ''}<span id="msg" class="muted small"></span></div>
+    </div>`;
+  document.getElementById('save').onclick = async () => {
+    const body = { imageModel: document.getElementById('model').value };
+    const k = document.getElementById('key').value.trim(); if (k) body.geminiApiKey = k;
+    await api('/settings', { method: 'PUT', body }); settingsPage().then(() => { document.getElementById('msg').textContent = 'Saved.'; });
+  };
+  const rm = document.getElementById('remove'); if (rm) rm.onclick = async () => { await api('/settings', { method: 'PUT', body: { geminiApiKey: '' } }); settingsPage(); };
+}
+
 // ---------- one website ----------
 let es = null, current = null, refreshTimer = null;
 
@@ -117,6 +147,8 @@ const STEP_INFO = {
   motion: 'Emil Kowalski’s skills make every animation fast and smooth, and cut cheap ones.',
   test: 'Claude opens the site in Chrome at desktop and phone size, clicks everything and fixes what breaks, until zero problems.',
   seo: 'Page titles, descriptions, share image, sitemap and business details for Google.',
+  photos: 'Puts your own photos in place of the placeholders, cropped, compressed and with alt text.',
+  genphotos: 'Makes matching photos for any empty spots, in the style of your chosen look. Team and customer photos are left for real ones.',
 };
 
 async function site(slug) {
@@ -130,7 +162,7 @@ function stepRow(p, key) {
   const running = p.running && p.running.stage === key;
   const queued = p.running && p.running.queue.includes(key);
   const done = p.done[key];
-  const blocked = !p.done.pick || (key !== 'build' && !p.hasSite);
+  const blocked = !p.done.pick || (key !== 'build' && !p.hasSite) || (key === 'genphotos' && !p.photoKey);
   return `<div class="step"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">
       <span class="dot ${running ? 'run' : done ? 'ok' : 'todo'}">${done && !running ? '✓' : ''}</span>
       <div><b>${esc(p.stages[key])}</b>${queued ? ' <span class="tag">queued</span>' : ''}<p>${esc(STEP_INFO[key] || '')}</p></div></div>
@@ -149,6 +181,7 @@ function render(p) {
       <button class="btn ghost" data-open="folder">Open folder</button></div>
   </div>
   ${miss.length ? `<div class="notice"><b>Missing information:</b> ${miss.map(m => esc(m.label)).join(', ')}. <a href="#" data-edit>Add it to the brief</a> so Claude can use it.</div>` : ''}
+  ${p.brief.genPhotos !== false && !p.photoKey ? '<div class="notice">Photo generation is ticked, but there is no Google API key yet. <a href="#/settings">Add one in Settings</a>, or untick it in the brief.</div>' : ''}
   <div class="layout">
     <div>
       <details class="card" ${p.done.directions ? '' : 'open'} id="briefCard"><summary><b>1. Your brief</b> <span class="muted small">(click to edit)</span></summary>
@@ -188,7 +221,8 @@ function render(p) {
         <label>Your real photos</label>
         <div class="drop" id="drop">Drop photos here or click to choose${p.photos.length ? `<br><span class="small">${p.photos.length} photo${p.photos.length === 1 ? '' : 's'} added: ${p.photos.slice(0, 6).map(esc).join(', ')}${p.photos.length > 6 ? '…' : ''}</span>` : ''}</div>
         <input type="file" id="file" accept="image/*" multiple hidden>
-        <div class="row" style="margin-top:8px"><button class="btn small" data-run="photos" ${busy || !p.hasSite || !p.photos.length ? 'disabled' : ''}>Put my photos in the site</button></div>
+        <div class="row" style="margin-top:8px"><button class="btn small" data-run="photos" ${busy || !p.hasSite || !p.photos.length ? 'disabled' : ''}>Put my photos in the site</button>
+          <button class="btn small ghost" data-run="genphotos" ${busy || !p.hasSite || !p.photoKey ? 'disabled' : ''}>Generate photos for empty spots</button></div>
 
         <label for="custom">Anything else <span class="hint">type any instruction for Claude</span></label>
         <textarea id="custom" placeholder="Add a pricing table with three plans…"></textarea>
@@ -313,6 +347,7 @@ async function route() {
   try {
     if (h.startsWith('#/site/')) await site(decodeURIComponent(h.slice(7)));
     else if (h === '#/new') newSite();
+    else if (h === '#/settings') await settingsPage();
     else await home();
   } catch (e) { $app.innerHTML = `<div class="notice err">${esc(e.message)}</div><a href="#/">Back to my sites</a>`; }
   window.scrollTo(0, 0);

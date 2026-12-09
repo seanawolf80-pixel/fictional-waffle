@@ -31,9 +31,26 @@ The home page has a **Setup check** that shows a green tick for everything that'
 3. **Build it.** Run each step yourself, or press **Autopilot**:
    build the site → Impeccable designer review → Emil's motion pass →
    Playwright test loop (desktop and phone, until zero problems) → Google basics.
+   If **Generate photos if none are supplied** is ticked in the brief, a photo step runs
+   right after the build (see below).
 4. **Make it yours.** Say what you don't like in plain words, drop in your real
    photos, or type any other instruction.
 5. **Launch.** Open the site folder and drag it onto app.netlify.com/drop.
+
+## Generated photos (optional)
+
+When a business hasn't supplied photos, the app can make matching ones with Google's
+Nano Banana image model. Claude first writes a photo style guide from the chosen
+direction (palette, mood, lighting) so all photos look like one shoot, writes a
+prompt for each empty placeholder, makes it with `app/tools/make-photo.js`, checks
+it, then crops, converts to WebP under 200KB and adds alt text. It never generates
+fake team headshots, customer portraits or before/after results; those stay as
+placeholders for real photos.
+
+Setup: get a key at aistudio.google.com/apikey (billing must be on), then paste it on
+the app's **Settings** page. It's saved in `%USERPROFILE%\.website-builder\settings.json`
+on your PC only. Cost is paid to Google per photo: roughly 4 to 7 US cents with the
+recommended model, so well under 1 US dollar for a typical site.
 
 Every business gets its own folder inside `sites/` (kept off GitHub), with its own
 copy of the skills, its own Claude conversation and git undo history.
