@@ -92,11 +92,13 @@ async function home() {
     </div>`;
 }
 
-function newSite() {
+async function newSite() {
+  const d = (await api('/settings')).defaults;
   $app.innerHTML = `
     <h1>New website</h1>
     <p class="muted">The more specific you are, the less generic the site. "Build me a website" gets you a template; a full brief gets you an agency site.</p>
-    <div class="card" id="brief">${briefForm()}
+    <div class="card" id="brief">${briefForm({ variance: d.variance, motion: d.motion, density: d.density, genPhotos: d.genPhotos, photoMethod: d.photoMethod, pages: d.pages })}
+      <p class="small muted">These start from your <a href="#/settings">starting settings</a>.</p>
       <label for="brandFiles">Brand guide <span class="hint">(optional: PDF, Word or images. Claude follows it as rules: logo, colours, fonts, tone and photo style)</span></label>
       <input type="file" id="brandFiles" multiple accept=".pdf,.doc,.docx,image/*">
       <p class="small muted">Got a current website or a brand guide? Fill in just the name and those, and Claude will fill in the rest for you to check.</p>
@@ -154,6 +156,22 @@ async function settingsPage() {
       <select id="model">${s.models.map(m => `<option value="${esc(m.id)}" ${m.id === s.imageModel ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>
       <div class="row" style="margin-top:14px"><button class="btn" id="save">Save</button>${s.hasKey ? '<button class="btn ghost" id="remove">Remove key</button>' : ''}<span id="msg" class="muted small"></span></div>
     </div>
+    <div class="card"><h2>Starting settings for new websites</h2>
+      <p class="small muted">Every new brief starts with these. You can still change them for each website.</p>
+      <div id="defs">
+      ${DIALS.map(x => `<div class="dial"><span>${esc(x.label)} <span class="muted small">${esc(x.hint)}</span></span>
+        <input type="range" min="1" max="10" data-d="${x.key}" value="${esc(s.defaults[x.key])}" oninput="this.nextElementSibling.textContent=this.value"><b>${esc(s.defaults[x.key])}</b></div>`).join('')}
+      <label class="tick"><input type="checkbox" data-d="genPhotos" ${s.defaults.genPhotos ? 'checked' : ''}> Generate photos if none are supplied</label>
+      <div class="row small" style="margin:6px 0 0 28px;gap:18px">
+        <label class="tick" style="margin:0;font-weight:400"><input type="radio" name="dpm" data-dr="photoMethod" value="nanobanana" ${s.defaults.photoMethod !== 'chatgpt' ? 'checked' : ''}> Make them automatically (Nano Banana)</label>
+        <label class="tick" style="margin:0;font-weight:400"><input type="radio" name="dpm" data-dr="photoMethod" value="chatgpt" ${s.defaults.photoMethod === 'chatgpt' ? 'checked' : ''}> Give me ChatGPT prompts</label>
+      </div>
+      <label for="dpages">Pages</label><input id="dpages" data-d="pages" value="${esc(s.defaults.pages)}">
+      <label for="dhost">Usual hosting for customers</label>
+      <select id="dhost" data-d="host">${s.hosts.map(h => `<option ${h === s.defaults.host ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="savedefs">Save starting settings</button><span id="msgdefs" class="muted small"></span></div>
+    </div>
     <div class="card"><h2>Website reader (Firecrawl)</h2>
       <p>When a business already has a website, Claude uses <b>Firecrawl</b> to read it: services, prices, contact details, opening hours, real testimonials, the logo, colours and photos. It then fills in the brief for you to check.</p>
       <p class="small muted">Cost: Firecrawl's free plan gives 1,000 credits every month with no card needed. Reading one website uses about 1 credit per page, so roughly 15 to 20 credits a site. That's about 50 websites a month for free. It works without a key too, but with tighter limits.</p>
@@ -165,6 +183,12 @@ async function settingsPage() {
       <input id="fckey" type="password" autocomplete="off" placeholder="${s.hasFirecrawl ? 'Paste a new key to replace the saved one' : 'fc-…'}">
       <div class="row" style="margin-top:14px"><button class="btn" id="savefc">Save</button>${s.hasFirecrawl ? '<button class="btn ghost" id="removefc">Remove key</button>' : ''}<span id="msgfc" class="muted small"></span></div>
     </div>`;
+  document.getElementById('savedefs').onclick = async () => {
+    const root = document.getElementById('defs'); const defaults = {};
+    root.querySelectorAll('[data-d]').forEach(el => { defaults[el.dataset.d] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value; });
+    root.querySelectorAll('[data-dr]:checked').forEach(el => { defaults[el.dataset.dr] = el.value; });
+    await api('/settings', { method: 'PUT', body: { defaults } }); settingsPage().then(() => { document.getElementById('msgdefs').textContent = 'Saved. New websites will start with these.'; });
+  };
   document.getElementById('savefc').onclick = async () => {
     const k = document.getElementById('fckey').value.trim(); if (!k) return;
     await api('/settings', { method: 'PUT', body: { firecrawlApiKey: k } }); settingsPage().then(() => { document.getElementById('msgfc').textContent = 'Saved.'; });
@@ -303,12 +327,7 @@ function render(p) {
         <h3 style="margin-top:18px">Hand it over to the customer</h3>
         <p class="small muted" style="margin-top:0">Claude checks the site works on its own, sets up the contact form for where it will be hosted, and writes a plain-English HOW-TO-HOST guide for the customer inside the site folder. Then download the zip and send it.</p>
         <label for="host">Where will it be hosted?</label>
-        <select id="host">
-          <option>Netlify (free)</option>
-          <option>The customer's existing web host (cPanel or FTP)</option>
-          <option>The customer's WordPress hosting</option>
-          <option>Not sure yet, just give them the files</option>
-        </select>
+        <select id="host">${["Netlify (free)", "The customer's existing web host (cPanel or FTP)", "The customer's WordPress hosting", "Not sure yet, just give them the files"].map(h => `<option ${h === p.defaultHost ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select>
         <div class="row" style="margin-top:10px">
           <button class="btn small" id="handover" ${busy || !p.hasSite ? 'disabled' : ''}>${p.done.handover ? 'Get it ready again' : 'Get it ready for the customer'}</button>
           ${p.hasSite ? `<a class="btn small ${p.done.handover ? '' : 'ghost'}" href="/api/projects/${esc(p.slug)}/download">Download site (.zip)</a>` : ''}
@@ -439,7 +458,7 @@ async function route() {
   const h = location.hash || '#/';
   try {
     if (h.startsWith('#/site/')) await site(decodeURIComponent(h.slice(7)));
-    else if (h === '#/new') newSite();
+    else if (h === '#/new') await newSite();
     else if (h === '#/settings') await settingsPage();
     else await home();
   } catch (e) { $app.innerHTML = `<div class="notice err">${esc(e.message)}</div><a href="#/">Back to my sites</a>`; }

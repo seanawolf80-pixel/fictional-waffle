@@ -142,6 +142,7 @@ function projectView(slug) {
   let chatgptPrompts = []; try { chatgptPrompts = JSON.parse(fs.readFileSync(path.join(dir, 'photos', 'chatgpt-prompts.json'), 'utf8')); } catch {}
   return {
     ...p, folder: dir, directions, direction, photos, brandFiles, brandMd, currentMd, chatgptPrompts,
+    defaultHost: settings.publicView().defaults.host,
     hasHowTo: fs.existsSync(path.join(dir, 'site', 'HOW-TO-HOST.md')),
     hasSite: fs.existsSync(path.join(dir, 'site', 'index.html')),
     running: job ? { stage: job.stage, queue: job.queue, startedAt: job.startedAt } : null,
@@ -359,6 +360,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'PUT') {
         const b = await readJson(req); const next = {};
         if (typeof b.geminiApiKey === 'string') next.geminiApiKey = b.geminiApiKey.trim();
+        if (b.defaults && typeof b.defaults === 'object') next.defaults = settings.cleanDefaults(b.defaults);
         if (typeof b.firecrawlApiKey === 'string') next.firecrawlApiKey = b.firecrawlApiKey.trim();
         if (typeof b.imageModel === 'string' && /^[a-z0-9.\-]{3,60}$/.test(b.imageModel)) next.imageModel = b.imageModel;
         settings.write(next);

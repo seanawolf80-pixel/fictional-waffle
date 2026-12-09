@@ -12,6 +12,18 @@ const IMAGE_MODELS = [
   { id: 'gemini-3-pro-image', label: 'Nano Banana Pro (best quality, about 13 US cents a photo)' },
 ];
 
+const HOSTS = ['Netlify (free)', "The customer's existing web host (cPanel or FTP)", "The customer's WordPress hosting", 'Not sure yet, just give them the files'];
+const DEFAULTS = { variance: 8, motion: 4, density: 3, genPhotos: true, photoMethod: 'nanobanana', pages: 'Home, About, Services, Contact', host: HOSTS[0] };
+function cleanDefaults(d = {}) {
+  const out = {};
+  for (const k of ['variance', 'motion', 'density']) { const n = Math.round(Number(d[k])); if (n >= 1 && n <= 10) out[k] = n; }
+  if (typeof d.genPhotos === 'boolean') out.genPhotos = d.genPhotos;
+  if (['nanobanana', 'chatgpt'].includes(d.photoMethod)) out.photoMethod = d.photoMethod;
+  if (typeof d.pages === 'string' && d.pages.trim()) out.pages = d.pages.trim().slice(0, 300);
+  if (HOSTS.includes(d.host)) out.host = d.host;
+  return out;
+}
+
 function read() { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return {}; } }
 function write(next) {
   fs.mkdirSync(DIR, { recursive: true });
@@ -22,6 +34,7 @@ function publicView() {
   const key = s.geminiApiKey || process.env.GEMINI_API_KEY || '';
   const fc = s.firecrawlApiKey || process.env.FIRECRAWL_API_KEY || '';
   return { hasKey: !!key, keyHint: key ? '…' + key.slice(-4) : '', imageModel: s.imageModel || DEFAULT_IMAGE_MODEL, models: IMAGE_MODELS,
+    defaults: { ...DEFAULTS, ...cleanDefaults(s.defaults) }, hosts: HOSTS,
     hasFirecrawl: !!fc, firecrawlHint: fc ? '…' + fc.slice(-4) : '', file: FILE };
 }
-module.exports = { read, write, publicView, FILE, DEFAULT_IMAGE_MODEL };
+module.exports = { read, write, publicView, cleanDefaults, FILE, DEFAULT_IMAGE_MODEL };
