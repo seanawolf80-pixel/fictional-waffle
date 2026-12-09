@@ -119,20 +119,22 @@ Leave out any detail marked [not provided] rather than making one up, and tell m
   },
   genphotos: {
     title: 'Generate photos for empty spots',
-    prompt: (b, extra, ctx) => `Some image placeholders on the site have no real photo yet. Fill them with generated photos that suit this business and match the design.
+    prompt: (b, extra, ctx) => `Some image placeholders on the site have no real photo yet. Fill them with generated photos that are right for this business, look like one professional shoot, and fit the chosen design direction.
 
-1. Read DIRECTION.md and PRODUCT.md. Write down a short photo style guide first (lighting, colour grading that sits well with the palette, mood, camera feel, setting) and use it for every photo so they all look like one shoot. Save it to photos/generated/STYLE.md.
-2. Find every image placeholder in the site folder and its labeled size. Skip any that already use a real photo, and skip logos, icons and diagrams.
-3. For each remaining placeholder, write a detailed prompt: realistic editorial photography of a scene that fits ${b.business ? `"${b.business}"` : 'the business'} and that section's message, following the style guide. No text, no logos, no brand names, no watermarks, no famous people.
+First read the photo guide at "${ctx.photoGuide}" and follow it exactly. Then:
+
+1. Read DIRECTION.md, PRODUCT.md and the site's copy. Work out what this business physically does day to day: ${b.business ? `"${b.business}"` : 'see PRODUCT.md'}${b.audience ? `, for "${b.audience}"` : ''}${b.address ? `, located at "${b.address}"` : ''}.
+2. Write the photo style guide (guide Pass 1) and the shot list (guide Pass 2) to photos/generated/STYLE.md.
+3. Find every image placeholder in the site folder and its labeled size. Skip any that already use a real photo, and skip logos, icons and diagrams.
 4. Do NOT generate photos that pretend to show specific real people from the business (team headshots, the owner, named staff, customer testimonial portraits) or real results (before/after shots). Leave those placeholders as they are and list them for me.
-5. Make each photo with this command (pick the aspect ratio closest to the placeholder, then crop):
-   node "${ctx.makePhoto}" --aspect 16:9 --out photos/generated/NAME.png --prompt "YOUR PROMPT"
+5. For each remaining placeholder, write the prompt in the guide's Pass 3 structure, then make it (pick the aspect ratio closest to the placeholder, then crop):
+   node "${ctx.makePhoto}" --aspect 16:9 --out photos/generated/NAME.png --prompt "THE FULL STRUCTURED PROMPT"
    Allowed aspect ratios: 1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9. Run them one at a time. If the command reports an error about the API key or billing, stop and tell me exactly what it said.
-6. Look at each photo. If it looks fake, has garbled text, odd hands or doesn't fit the palette, make it again with a better prompt (at most twice per photo).
-7. Crop each to the labeled size, convert it to WebP under 200KB (for example with npx --yes sharp-cli, or any tool you have), put it in the site folder, and write descriptive alt text.
-8. Save every prompt you used in photos/generated/PROMPTS.md.
+6. Open each photo and run the guide's five checks (right business, right customer, right look, clean, honest). If it fails, improve the prompt and try again, at most twice. Then look at all the photos side by side and redo any that doesn't match the set.
+7. Crop each to the labeled size, convert it to WebP under 200KB (for example with npx --yes sharp-cli, or any tool you have), put it in the site folder, and write specific alt text that describes what's in the photo.
+8. Save every final prompt in photos/generated/PROMPTS.md, next to the file it made.
 
-Then tell me how many photos you made, and which placeholders still need a real photo. ${COMMIT}`,
+Then tell me how many photos you made, any you gave up on, and which placeholders still need a real photo. ${COMMIT}`,
   },
   feedback: {
     title: 'Fix what you don\'t like',

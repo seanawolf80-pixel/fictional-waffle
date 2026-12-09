@@ -215,7 +215,10 @@ function runOnce(slug, stageKey, extra) {
   return new Promise(async (resolve) => {
     const p = readProject(slug);
     const port = await ensurePreview(p);
-    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO };
+    const guideCopy = path.join(projDir(slug), '.app', 'photo-guide.md');
+    fs.mkdirSync(path.dirname(guideCopy), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, 'lib', 'photo-guide.md'), guideCopy);
+    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md' };
     const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx);
     if (!claudeBin) claudeBin = await findClaude();
     if (!claudeBin) { emit(slug, { kind: 'error', text: 'Claude Code was not found on this computer. See the setup steps in the README.' }); return resolve(false); }
