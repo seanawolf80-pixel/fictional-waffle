@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
-const { stages, pipelineFor, productMd, contextRules, BRAND_FIELDS } = require('./lib/prompts');
+const { stages, pipelineFor, productMd, contextRules, BRAND_FIELDS, needsShop } = require('./lib/prompts');
 const settings = require('./lib/settings');
 const { makeZip, listFiles } = require('./lib/zip');
 const MAKE_PHOTO = path.join(__dirname, 'tools', 'make-photo.js');
@@ -234,7 +234,7 @@ function runOnce(slug, stageKey, extra) {
     fs.mkdirSync(path.dirname(guideCopy), { recursive: true });
     fs.copyFileSync(path.join(__dirname, 'lib', 'photo-guide.md'), guideCopy);
     const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE, seoCheck: SEO_CHECK };
-    const has = { brand: fs.existsSync(path.join(projDir(slug), 'BRAND.md')), current: fs.existsSync(path.join(projDir(slug), 'CURRENT-SITE.md')) };
+    const has = { brand: fs.existsSync(path.join(projDir(slug), 'BRAND.md')), current: fs.existsSync(path.join(projDir(slug), 'CURRENT-SITE.md')), shop: needsShop(p.brief) };
     const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx) + contextRules(stageKey, has);
     if (!claudeBin) claudeBin = await findClaude();
     if (!claudeBin) { emit(slug, { kind: 'error', text: 'Claude Code was not found on this computer. See the setup steps in the README.' }); return resolve(false); }

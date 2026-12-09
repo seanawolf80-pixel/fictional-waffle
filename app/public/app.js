@@ -49,6 +49,28 @@ function briefForm(b = {}, prefilled = {}) {
   <div class="row small" style="margin:6px 0 0 28px;gap:18px">
     <label class="tick" style="margin:0;font-weight:400"><input type="radio" name="pm" data-radio="photoMethod" value="nanobanana" ${b.photoMethod !== 'chatgpt' ? 'checked' : ''}> Make them automatically (Google Nano Banana, needs a key)</label>
     <label class="tick" style="margin:0;font-weight:400"><input type="radio" name="pm" data-radio="photoMethod" value="chatgpt" ${b.photoMethod === 'chatgpt' ? 'checked' : ''}> Give me ChatGPT prompts to paste</label>
+  </div>
+  ${shopForm(b)}`;
+}
+
+const SHOP_CHOICES = [
+  { v: 'stripe', label: 'Stripe "Buy now" buttons', tip: 'Best for up to about 12 products. No monthly fee, about 1.7% + 30c a sale in Australia. No cart: one product per checkout.' },
+  { v: 'snipcart', label: 'Snipcart shopping cart', tip: 'For a bigger range where people buy several things at once. 2% a sale (US$20 a month instead if sales are under US$1,000) plus Stripe’s card fee.' },
+  { v: 'shopify', label: 'Shopify Buy Buttons', tip: 'If they already use Shopify or want its stock and order tools. Starter plan US$5 a month plus 5% a sale.' },
+];
+function shopForm(b) {
+  const on = b.needsShop === true || b.needsShop === 'true';
+  const pick = SHOP_CHOICES.some(c => c.v === b.shopMethod) ? b.shopMethod : 'stripe';
+  return `
+  <label class="tick" style="margin-top:14px"><input type="checkbox" data-k="needsShop" ${on ? 'checked' : ''} onchange="this.parentElement.nextElementSibling.hidden=!this.checked">
+    Needs a shop <span class="hint">(sell products on the website, in its own design)</span></label>
+  <div ${on ? '' : 'hidden'} style="margin:6px 0 0 28px">
+    <p class="small muted" style="margin:0 0 6px">How customers pay:</p>
+    ${SHOP_CHOICES.map(c => `<label class="tick" style="margin:0 0 6px;font-weight:400"><input type="radio" name="sm" data-radio="shopMethod" value="${c.v}" ${pick === c.v ? 'checked' : ''}> <span><b>${esc(c.label)}</b>${c.v === 'stripe' ? ' <span class="tag ok">recommended</span>' : ''}<br><span class="small muted">${esc(c.tip)}</span></span></label>`).join('')}
+    <label for="f-products" style="margin-top:10px">Products <span class="hint">(one per line: name, price, short description, sizes or colours)</span></label>
+    <textarea id="f-products" data-k="products" placeholder="Whitening kit, $89, take-home kit with custom trays&#10;Electric toothbrush, $129, sonic, 3 colours: white, black, pink">${esc(b.products || '')}</textarea>
+    <label for="f-shopNotes" style="margin-top:10px">Shipping, pickup and returns <span class="hint">(optional)</span></label>
+    <textarea id="f-shopNotes" data-k="shopNotes" placeholder="Free pickup in store. Australia-wide shipping $10, free over $100. Returns within 30 days if unopened.">${esc(b.shopNotes || '')}</textarea>
   </div>`;
 }
 const collectBrief = root => {
@@ -214,6 +236,7 @@ const STEP_INFO = {
   seo: 'SEO optimiser: picks the Google search words for each page, fixes titles, headings, text, images, share tags and local business details, then re-checks until it scores 95+ and writes a plain report.',
   photos: 'Puts your own photos in place of the placeholders, cropped, compressed and with alt text.',
   chatgptprompts: 'Writes a ready-to-paste ChatGPT prompt for each empty photo spot, with the file name and size. Shown below under "Make it yours".',
+  shop: 'Adds the shop in the site’s own design: shop page, a page for every product, checkout buttons, thanks page, shipping and returns, and a set-up guide for the owner.',
   genphotos: 'Makes matching photos for any empty spots, in the style of your chosen look. Team and customer photos are left for real ones.',
 };
 

@@ -230,6 +230,50 @@ First read the photo guide at "${ctx.photoGuide}" and follow its Pass 1, Pass 2 
 
 Don't make any images yourself. Tell me how many prompts you wrote and which spots need real photos. ${COMMIT}`,
   },
+  shop: {
+    title: 'Add the shop',
+    prompt: (b, extra, ctx) => {
+      const m = shopMethodOf(b);
+      const pay = {
+        stripe: `PAYMENT: Stripe Payment Links. Each product gets a "Buy now" button that opens a Stripe-hosted checkout page (Stripe handles the card details, Apple Pay, Google Pay, receipts and tax settings). There is no cart: one product per checkout, which suits a small range.
+   - Point each button at a clearly marked placeholder, for example href="https://buy.stripe.com/REPLACE-product-slug", with data-stripe-link="product-slug" on the link.
+   - In each product's Stripe link set-up (explained in SHOP-SETUP.md), the "after payment" page should be the site's shop/thanks.html.`,
+        snipcart: `PAYMENT: Snipcart, a shopping cart that adds to a normal website. Visitors can add several products, see a cart and check out without leaving the site.
+   - Add Snipcart's current v3 script and stylesheet the way Snipcart's own docs say (look them up with WebSearch/WebFetch on docs.snipcart.com, since the version number changes) on every page, with the public API key as a clearly marked placeholder: data-api-key="REPLACE-SNIPCART-PUBLIC-KEY". Use data-config-modal-style="side".
+   - Each "Add to cart" button is a button with class "snipcart-add-item" and data-item-id, data-item-name, data-item-price (a plain number), data-item-url (the product page's path), data-item-description and data-item-image. Add data-item-custom1-name/options for sizes or colours when the products have them.
+   - Put a cart button with the item count (class "snipcart-checkout" and a span with class "snipcart-items-count") in the header on every page.
+   - Style Snipcart's cart to match the site using CSS variables or overrides, so it doesn't look bolted on.`,
+        shopify: `PAYMENT: Shopify Buy Buttons (Shopify Starter plan). Products live in the business's Shopify account and the site shows them in its own design; the "Buy" buttons open Shopify's checkout.
+   - Build every product card and product page in the site's own HTML and CSS (not Shopify's widget look). Each "Buy now" button links to a clearly marked placeholder, for example href="https://REPLACE-STORE.myshopify.com/cart/REPLACE-VARIANT-ID:1", with data-shopify-product="product-slug".
+   - Explain in SHOP-SETUP.md how to get each product's checkout link from Shopify (a Starter plan "checkout link" or the variant ID), and that the Buy Button sales channel can replace the links later if they want a cart.`,
+      }[m];
+      return `This website needs a shop. Add it in the site's own design (DIRECTION.md, the existing pages and the design skills), so it feels like part of the same site, not a template.
+
+Do not copy any Shopify theme or other store theme: their code, layout and wording are someone else's. Use the common, well-proven shop patterns below and design them from scratch for this business.
+
+PRODUCTS (from the brief; use exactly these names, prices and details, and never invent prices or products):
+${b.products && String(b.products).trim() ? String(b.products).trim() : '[No products given. Make 4 clearly marked sample products with "[Sample]" in the name and price 0, and list them as a to-do.]'}
+
+SHIPPING, PICKUP AND RETURNS: ${b.shopNotes && String(b.shopNotes).trim() ? String(b.shopNotes).trim() : '[not provided: write sensible placeholder text marked [Check] and list it as a to-do]'}
+
+${pay}
+
+Build these, using the patterns that the best small online shops use:
+1. Shop page (site/shop/index.html): a clear heading, a short line on what they sell, then a product grid (2 columns on phones, 3 or 4 on desktop) with consistent square or 4:5 photos, product name, price and a quick buy/add button. If there are more than 8 products or clear groups, add simple category filters (plain links or buttons that work without JavaScript, enhanced with JavaScript). Put trust points near the top or bottom (shipping, returns, secure checkout, local pickup) using only what's true from the brief.
+2. A product page for every product (site/shop/PRODUCT-SLUG.html): large photo (with a small gallery only if there are several photos), name, price, short description, options (size/colour) if any, the buy or add-to-cart button above the fold on phones, then details, delivery and returns in short sections. Add a "you might also like" row of 3 other products.
+3. A thanks page (site/shop/thanks.html) for after payment, and a shipping and returns page (site/shop/shipping-returns.html) from the notes above.
+4. Add "Shop" to the main navigation on every page and a short "featured products" section (3 or 4 products linking to the shop) on the home page where it fits naturally.
+5. Product photos: give every product an image at site/images/products/PRODUCT-SLUG.jpg (square, 1200 x 1200) using the same placeholder approach as the rest of the site, with a short alt text. Product photos must be real photos of the real products, so never generate fake ones; list them all as "needs a real photo".
+6. Prices: show the currency clearly (A$ unless the brief says otherwise) and the same way everywhere.
+7. SEO for the shop: unique titles and descriptions for every shop page, Product structured data (JSON-LD with name, image, description, offers with price, priceCurrency and availability) on each product page, BreadcrumbList on product pages, and add every shop page to sitemap.xml.
+8. Accessibility and phones: buttons at least 44px tall, visible focus, proper labels for options, and check the whole shop at 390px wide.
+9. Write SHOP-SETUP.md in the site folder (for the business owner, in plain words, numbered steps): how to create the payment account, how to add each product, where to paste each link or key (list every REPLACE- placeholder and which file it's in), how to test a purchase in test mode, what it costs, and how to add or change a product later.
+
+Then use Playwright at ${ctx.previewUrl} to check the shop page, one product page and the thanks page on desktop and at 390px wide, with no console errors (a Snipcart key error before the real key is added is fine; say so). Save the screenshots in a folder called screenshots.
+
+Tell me in plain words what you built and every placeholder that still needs a real link, key or photo. ${COMMIT}`;
+    },
+  },
   handover: {
     title: 'Get it ready for the customer',
     prompt: (b, extra, ctx) => `The site is finished. Get it ready to hand over to the customer. Where it will be hosted: ${extra || 'Netlify (free)'}.
@@ -278,7 +322,20 @@ function pipelineFor(brief, hasPhotos) {
   const extra = [];
   if (hasPhotos) extra.push('photos');
   if (brief.genPhotos !== false && brief.genPhotos !== 'false') extra.push(brief.photoMethod === 'chatgpt' ? 'chatgptprompts' : 'genphotos');
-  return ['build', ...extra, 'review', 'motion', 'test', 'seo'];
+  return ['build', ...(needsShop(brief) ? ['shop'] : []), ...extra, 'review', 'motion', 'test', 'seo'];
+}
+
+const needsShop = b => b.needsShop === true || b.needsShop === 'true';
+const SHOP_METHODS = {
+  stripe: 'Stripe Payment Links (a "Buy now" button for each product, no cart)',
+  snipcart: 'Snipcart (a shopping cart on the site)',
+  shopify: 'Shopify Buy Buttons (products kept in Shopify)',
+};
+function shopMethodOf(b) {
+  if (SHOP_METHODS[b.shopMethod]) return b.shopMethod;
+  // Not chosen: a small range suits payment links, a bigger one needs a cart.
+  const count = String(b.products || '').split('\n').filter(l => l.trim()).length;
+  return count > 12 ? 'snipcart' : 'stripe';
 }
 
 function productMd(b) {
@@ -303,6 +360,9 @@ ${b.action || '[not provided]'}
 - Taste dials: ${dials(b)}
 - Generate photos if none are supplied: ${b.genPhotos === false || b.genPhotos === 'false' ? 'no' : 'yes'}
 
+## Shop
+${needsShop(b) ? `Yes. Payment: ${SHOP_METHODS[shopMethodOf(b)]}. Details are in the brief and SHOP-SETUP.md once built.` : 'No shop.'}
+
 ## Contact details
 ${details(b)}
 
@@ -319,7 +379,24 @@ function contextRules(stage, has) {
   if (stage === 'existing' || stage === 'brand') return '';
   let out = has.brand ? brandRules(stage) : '';
   if (has.current) out += currentRules(stage, has.brand);
+  if (has.shop) out += shopRules(stage);
   return out;
+}
+
+function shopRules(stage) {
+  if (['genphotos', 'photos', 'chatgptprompts'].includes(stage)) return `
+
+SHOP: product photos (site/images/products/) must be real photos of the real products. Never generate them or write prompts for them; list them as "needs a real photo". Real photos supplied for products go there, named after the product.`;
+  if (stage === 'test') return `
+
+SHOP: also test the shop on desktop and at 390px: the shop grid, every product page's buy or add-to-cart button, the cart (if there is one), the thanks page and the shipping and returns page. Placeholder payment links (REPLACE-...) are expected; report them but don't treat them as bugs.`;
+  if (stage === 'handover') return `
+
+SHOP: the site has a shop. Make sure SHOP-SETUP.md in the site folder is complete and up to date, link it from HOW-TO-HOST.md, and list every REPLACE- placeholder (payment links, keys) in the "before you go live" checklist. If it uses Snipcart, the site must be live on its real domain before Snipcart checkout will work, because Snipcart checks the product pages on the live site.`;
+  if (stage === 'directions' || stage === 'pick') return `
+
+This business also needs a small online shop (product grid, product pages, checkout). Make sure the direction works for showing products too.`;
+  return '';
 }
 
 function currentRules(stage, hasBrand) {
@@ -351,4 +428,4 @@ BRAND.md has the business's own photo and image style. It overrides the photo gu
 BRAND RULES: this business has its own brand guide, summarised in BRAND.md (logo files in brand/assets/). Treat it as fixed rules for every change in this step: use the real logo, the exact brand colours and fonts, the brand's tone of voice in all copy, and every do and don't in it. BRAND.md wins over DIRECTION.md, the skills' defaults and any design suggestion. If a skill recommends breaking a brand rule, keep the brand rule and mention it to me.`;
 }
 
-module.exports = { stages, PIPELINE, pipelineFor, productMd, contextRules, BRAND_FIELDS };
+module.exports = { stages, PIPELINE, pipelineFor, productMd, contextRules, BRAND_FIELDS, needsShop, SHOP_METHODS };

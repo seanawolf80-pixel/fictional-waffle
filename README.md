@@ -46,6 +46,19 @@ The home page has a **Setup check** that shows a green tick for everything that'
   descriptions, headings, text, images, share tags, local business data, sitemap and
   robots, re-check until 95+, run Lighthouse if possible, and write SEO-REPORT.md.
 
+## Online shop (optional)
+
+Tick **Needs a shop** in the brief, list the products (one per line: name, price, description, sizes or colours) and add shipping and returns notes. Claude then adds an "Add the shop" step right after the build. It makes a shop page, a page for each product, checkout buttons, a thanks page, a shipping and returns page, and SHOP-SETUP.md, which tells the owner where to paste their payment links.
+
+The shop is designed from scratch in the site's own look, using common shop layouts. It doesn't copy Shopify or other store themes, because those belong to their makers.
+
+How customers pay:
+- **Stripe "Buy now" buttons** (recommended for up to about 12 products): no monthly fee, about 1.7% + 30c a sale in Australia (2.9% + 30c in the US). There's no cart, so each checkout is one product.
+- **Snipcart shopping cart**: lets people buy several things at once. It costs 2% a sale (or US$20 a month when sales are under US$1,000) plus the card fee. The site has to be live on its real domain before checkout works.
+- **Shopify Buy Buttons**: for businesses that use Shopify or want its stock and order tools. The Starter plan is US$5 a month plus 5% a sale.
+
+Product photos are never generated, because they must show the real products. They're listed as "needs a real photo".
+
 ## Handing a site to the customer
 
 In step 5, pick where the site will be hosted (Netlify, the customer's cPanel/FTP host,
