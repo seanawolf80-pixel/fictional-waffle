@@ -325,7 +325,7 @@ async function runQueue(slug, queue) {
       if (job.stopped) break;
       job.stage = item.stage; job.queue = job.queue.slice(1);
       const ok = await runOnce(slug, item.stage, item.extra);
-      if (!ok && item.stage !== 'genphotos') break; // missing photos shouldn't stop the rest
+      if (!ok && !['genphotos', 'chatgptprompts', 'existing'].includes(item.stage)) break; // optional extras shouldn't stop the rest
     }
   } finally {
     jobs.delete(slug);
@@ -476,10 +476,21 @@ const server = http.createServer(async (req, res) => {
       if (jobs.has(slug)) return send(res, 409, { error: 'Wait until Claude has finished the current step.' });
       const siteDir = path.join(projDir(slug), 'site');
       if (!fs.existsSync(path.join(siteDir, 'index.html'))) return send(res, 400, { error: 'Build the site first.' });
-      const zip = makeZip(listFiles(siteDir, siteDir, siteSkip).map(f => ({ full: f.full, name: f.rel })));
+      const files = listFiles(siteDir, siteDir, siteSkip);
+      // Until a real domain is set, the site uses https://example.com in canonical links and the sitemap.
+      // On the way up, point those at the live address so Google sees the right one.
+      let swapped = 0;
+      const zipFor = live => makeZip(files.map(f => {
+        if (!/\.(html?|xml|txt|webmanifest|json)$/i.test(f.rel)) return { full: f.full, name: f.rel };
+        const text = fs.readFileSync(f.full, 'utf8');
+        if (!text.includes('example.com')) return { full: f.full, name: f.rel };
+        swapped++;
+        return { full: f.full, name: f.rel, data: Buffer.from(text.replace(/https?:\/\/(www\.)?example\.com/g, live.replace(/\/$/, ''))) };
+      }));
       const p = readProject(slug);
       try {
-        const out = await netlify.publish(token, p.netlify, p.brief.name || slug, zip, text => emit(slug, { kind: 'info', text }));
+        const out = await netlify.publish(token, p.netlify, p.brief.name || slug, zipFor, text => emit(slug, { kind: 'info', text }));
+        if (swapped) emit(slug, { kind: 'info', text: `Pointed the placeholder web address in ${swapped} file(s) at the live site. Your files on this PC are unchanged.` });
         const q = readProject(slug); q.netlify = { ...(q.netlify || {}), ...out }; writeProject(q);
         emit(slug, { kind: 'done', text: `Live on Netlify: ${out.url}` });
         return send(res, 200, q.netlify);

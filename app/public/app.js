@@ -406,7 +406,7 @@ function render(p) {
         <h3 style="margin-top:18px">Hand it over to the customer</h3>
         <p class="small muted" style="margin-top:0">Claude checks the site works on its own, sets up the contact form for where it will be hosted, and writes a plain-English HOW-TO-HOST guide for the customer inside the site folder. Then download the zip and send it.</p>
         <label for="host">Where will it be hosted?</label>
-        <select id="host">${["Netlify (free)", "The customer's existing web host (cPanel or FTP)", "The customer's WordPress hosting", "Not sure yet, just give them the files"].map(h => `<option ${h === p.defaultHost ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select>
+        <select id="host">${["Netlify (free)", "The customer's existing web host (cPanel or FTP)", "The customer's WordPress hosting", "Not sure yet, just give them the files"].map(h => `<option ${h === (p.netlify && p.netlify.url ? 'Netlify (free)' : p.defaultHost) ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select>
         <div class="row" style="margin-top:10px">
           <button class="btn small" id="handover" ${busy || !p.hasSite ? 'disabled' : ''}>${p.done.handover ? 'Get it ready again' : 'Get it ready for the customer'}</button>
           ${p.hasSite ? `<a class="btn small ${p.done.handover ? '' : 'ghost'}" href="/api/projects/${esc(p.slug)}/download">Download site (.zip)</a>` : ''}

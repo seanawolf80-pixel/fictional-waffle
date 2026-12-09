@@ -17,14 +17,14 @@ function listFiles(dir, base = dir, skip = () => false) {
   return out;
 }
 
-// files: [{ full, name }] ; returns a Buffer holding the .zip
+// files: [{ full, name, data? }] ; returns a Buffer holding the .zip
 function makeZip(files) {
   const locals = [], centrals = []; let offset = 0;
   const now = new Date();
   const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
   const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
   for (const f of files) {
-    const data = fs.readFileSync(f.full);
+    const data = f.data || fs.readFileSync(f.full);
     const deflated = zlib.deflateRawSync(data, { level: 9 });
     const useDeflate = deflated.length < data.length;
     const body = useDeflate ? deflated : data;

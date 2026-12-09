@@ -33,11 +33,13 @@ async function ensureSite(token, saved, wantedName) {
   throw new Error('Netlify could not create the site.');
 }
 
-async function publish(token, saved, wantedName, zip, onStep = () => {}) {
+// zipFor(liveUrl) builds the upload, so placeholder addresses can point at the real one.
+async function publish(token, saved, wantedName, zipFor, onStep = () => {}) {
   onStep('Setting up the site on Netlify…');
   const site = await ensureSite(token, saved, wantedName);
   onStep('Uploading the website…');
-  let deploy = await call(token, 'POST', `/sites/${site.siteId}/deploys`, zip, 'application/zip');
+  const live = site.domain ? `https://${site.domain}` : site.url;
+  let deploy = await call(token, 'POST', `/sites/${site.siteId}/deploys`, zipFor(live), 'application/zip');
   const until = Date.now() + 3 * 60 * 1000;
   while (!['ready', 'error'].includes(deploy.state) && Date.now() < until) {
     await new Promise(r => setTimeout(r, 2000));

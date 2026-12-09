@@ -115,12 +115,12 @@ Save it (fonts, colors, layout, motion, and the Taste dials: ${dials(b)}) to a f
 
 Put all website files in a subfolder called site.
 Pages: ${b.pages && b.pages.trim() ? b.pages.trim() : 'Home, About, Services, Contact'}.
-Home sections: hero with one clear promise and one main button, social proof, the problem we solve, how it works in 3 steps, services, testimonials, FAQ, final call to action.
+Home sections: hero with one clear promise and one main button that does what visitors should do (${b.action && String(b.action).trim() ? `"${String(b.action).trim()}"` : 'see PRODUCT.md'}), social proof, the problem we solve, how it works in 3 steps, services, testimonials, FAQ, final call to action.
 Tech: plain HTML, CSS and JavaScript, no build step, so the site folder can be uploaded as-is. Fully responsive, from 375px phone to 1440px desktop.
 Contact form: make it work on Netlify Forms (add the data-netlify="true" attribute and a hidden form-name field) and add a thank-you page.
 Copy: write real, specific copy for my business, no lorem ipsum, no buzzwords.
-Images: use clearly labeled placeholder boxes with the exact size I should replace them with.
-Motion: subtle and fast. Ease-out on anything entering, nothing over 300ms, respect reduced-motion settings.
+Images: use clearly labeled placeholder boxes with the exact size I should replace them with. Give every photo spot a file name and mark it the same way everywhere, so the photo steps can find them all: the element has data-photo="images/NAME.jpg" (a short clear name, like hero.jpg or team-sarah.jpg), data-size="WIDTHxHEIGHT" in pixels, and a visible label with the name and size. When a real photo goes in later, it replaces the box with an <img> that keeps the data-photo attribute.
+Motion: subtle and fast, matching the motion dial (${b.motion || 4} out of 10). Ease-out on anything entering, nothing over 300ms, respect reduced-motion settings.
 
 Business details to use in the copy and footer:
 ${details(b)}
@@ -143,7 +143,7 @@ ${PREVIEW_NOTE(ctx.previewUrl)} At the end, give me a short plain-English summar
   },
   motion: {
     title: 'Motion pass (Emil\'s skills)',
-    prompt: (b, extra, ctx) => `Use the improve-animations skill to audit every animation on the site and give me a prioritized list of fixes. Then apply them. After that, use review-animations to check the result strictly against Emil's rules and fix anything that fails.
+    prompt: (b, extra, ctx) => `The motion dial for this site is ${b.motion || 4} out of 10 (1 = almost still, 10 = lots of movement); keep the overall amount of motion at that level. Use the improve-animations skill to audit every animation on the site and give me a prioritized list of fixes. Then apply them. After that, use review-animations to check the result strictly against Emil's rules and fix anything that fails.
 
 ${PREVIEW_NOTE(ctx.previewUrl)} ${COMMIT}`,
   },
@@ -187,13 +187,14 @@ Leave out any detail marked [not provided] rather than making one up. ${b.domain
 5. Check your work with the app's SEO checker and keep fixing until the score is 95 or more (or only items you can't fix without real information are left):
    node "${ctx.seoCheck}" site
 6. Then, if you can, run a Lighthouse check on the home page at ${ctx.previewUrl} (for example: npx --yes lighthouse ${ctx.previewUrl} --only-categories=seo,performance,accessibility,best-practices --output=json --output-path=.app/lighthouse.json --chrome-flags="--headless=new" --quiet) and fix what it flags until SEO is 100 and performance is 90 or more. If Lighthouse can't run on this computer, skip this step and say so.
-7. Write SEO-REPORT.md in plain English for a business owner: the final score, the keywords each page now targets, what you changed, and a short list of things only the owner can do (set up and verify a Google Business Profile with the same name, address and phone; ask happy customers for Google reviews; submit the sitemap in Google Search Console once the site is live; add the real domain if it's missing).
+7. Open every page with Playwright at 1440px and 375px wide and check nothing broke while you made these changes (no console errors, no broken images or links, no sideways scrolling on phones). Fix anything that did.
+8. Write SEO-REPORT.md in plain English for a business owner: the final score, the keywords each page now targets, what you changed, and a short list of things only the owner can do (set up and verify a Google Business Profile with the same name, address and phone; ask happy customers for Google reviews; submit the sitemap in Google Search Console once the site is live; add the real domain if it's missing).
 
 ${PREVIEW_NOTE(ctx.previewUrl)} ${COMMIT}`,
   },
   photos: {
     title: 'Swap in your real photos',
-    prompt: () => `My photos are in the photos folder. Replace each placeholder with the best match, crop it to the labeled size, convert it to WebP under 200KB, and write alt text for each one. Put the finished images inside the site folder. Tell me which placeholders still have no photo. ${COMMIT}`,
+    prompt: () => `My photos are in the photos folder. Replace each placeholder (the elements with data-photo and data-size) with the best match, crop it to the labeled size, convert it to WebP under 200KB, and write alt text for each one. Put the finished images inside the site folder and keep the data-photo attribute on each <img>. A photo whose file name matches a spot (for example hero.jpg for data-photo="images/hero.jpg") goes in that spot. Finally search the site for placeholder boxes that are left and tell me which spots still have no photo. ${COMMIT}`,
   },
   genphotos: {
     title: 'Generate photos for empty spots',
@@ -203,7 +204,7 @@ First read the photo guide at "${ctx.photoGuide}" and follow it exactly. Then:
 
 1. Read DIRECTION.md, PRODUCT.md and the site's copy. Work out what this business physically does day to day: ${b.business ? `"${b.business}"` : 'see PRODUCT.md'}${b.audience ? `, for "${b.audience}"` : ''}${b.address ? `, located at "${b.address}"` : ''}.
 2. Write the photo style guide (guide Pass 1) and the shot list (guide Pass 2) to photos/generated/STYLE.md.
-3. Find every image placeholder in the site folder and its labeled size. Skip any that already use a real photo, and skip logos, icons and diagrams.
+3. Find every image placeholder in the site folder (elements with data-photo and data-size; also look for any other labeled placeholder boxes) and its size. Skip any that already use a real photo, and skip logos, icons and diagrams.
 4. Do NOT generate photos that pretend to show specific real people from the business (team headshots, the owner, named staff, customer testimonial portraits) or real results (before/after shots). Leave those placeholders as they are and list them for me.
 5. For each remaining placeholder, write the prompt in the guide's Pass 3 structure, ending with the guide's ultra-realism block, then make it (pick the aspect ratio closest to the placeholder, then crop):
    node "${ctx.makePhoto}" --aspect 16:9 --out photos/generated/NAME.png --prompt "THE FULL STRUCTURED PROMPT"
@@ -211,6 +212,8 @@ First read the photo guide at "${ctx.photoGuide}" and follow it exactly. Then:
 6. Open each photo and run the guide's five checks (right business, right customer, right look, clean, honest). If it fails, improve the prompt and try again, at most twice. Then look at all the photos side by side and redo any that doesn't match the set.
 7. Crop each to the labeled size, convert it to WebP under 200KB (for example with npx --yes sharp-cli, or any tool you have), put it in the site folder, and write specific alt text that describes what's in the photo.
 8. Save every final prompt in photos/generated/PROMPTS.md, next to the file it made.
+
+9. Search the site again for placeholder boxes that are left, and open the pages with Playwright at ${ctx.previewUrl} to check every new photo actually shows (no broken images).
 
 Then tell me how many photos you made, any you gave up on, and which placeholders still need a real photo. ${COMMIT}`,
   },
@@ -222,7 +225,7 @@ First read the photo guide at "${ctx.photoGuide}" and follow its Pass 1, Pass 2 
 
 1. Read DIRECTION.md, PRODUCT.md and the site's copy. Work out what this business physically does day to day: ${b.business ? `"${b.business}"` : 'see PRODUCT.md'}${b.audience ? `, for "${b.audience}"` : ''}${b.address ? `, located at "${b.address}"` : ''}.
 2. Write (or reuse) the photo style guide and shot list in photos/generated/STYLE.md.
-3. Find every image placeholder in the site folder: its file name in the HTML (if there is none yet, give it a short clear name and point the placeholder at images/NAME.jpg), its exact size in pixels, its shape, and which page and section it's on.
+3. Find every image placeholder in the site folder (elements with data-photo and data-size, plus any other labeled placeholder boxes): its file name in the HTML (if there is none yet, give it a short clear name and point the placeholder at images/NAME.jpg), its exact size in pixels, its shape, and which page and section it's on.
 4. Skip spots that must be real (team headshots, the owner, named staff, customer portraits, the real premises, before/after results). List them separately as "needs a real photo".
 5. For each other spot, write one self-contained ChatGPT prompt in plain English that someone can paste with no other context. Start it with "Create a tall portrait photo" / "Create a wide landscape photo" / "Create a square photo" and the shape (for example 4:5, will be cropped to 1200 x 1500 px). Then the guide's Pass 3 content as short paragraphs: scene, setting, composition (with the calm space for text), light and colour with the palette described in words, mood, and an "Avoid:" line with the scene-specific negatives. End every prompt with the guide's full ultra-realism block (the "Realism:" and "Avoid:" lines), word for word, so the photos look like real unretouched photographs. No hex codes in the prompt; describe colours in words.
 6. Write photos/CHATGPT-PROMPTS.md: a short how-to at the top (paste one prompt at a time, download, save with the file name shown, drop them all into "Your real photos" in the app and press "Put my photos in the site"; ChatGPT can't make every shape exactly, which is fine because the app crops), then each prompt in a code block under a heading with the file name, page and section. Then the "needs a real photo" list.
