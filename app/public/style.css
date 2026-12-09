@@ -67,3 +67,11 @@ code{background:#efe9df;padding:1px 6px;border-radius:6px;font-size:14px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .tick{display:flex;gap:10px;align-items:flex-start;font-weight:600;margin-top:18px}
 .tick input{width:auto;margin-top:5px;accent-color:var(--accent)}
+.pv{position:fixed;inset:0;z-index:20;background:rgba(29,27,24,.82);display:flex;flex-direction:column}
+.pvbar{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;background:#1d1b18}
+.pvstage{flex:1;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:20px}
+.pvframe{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4);transform-origin:top center;flex:none}
+.pvframe.desktop{width:1440px;height:900px}
+.pvframe.phone{width:390px;height:844px;border-radius:36px;border:10px solid #111}
+.pvframe iframe{width:100%;height:100%;border:0;display:block}
+.pvbar .btn.ghost{color:#fff;border-color:#5a554e}

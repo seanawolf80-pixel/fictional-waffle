@@ -164,12 +164,32 @@ Also use the break-ui skill to fill the pages with worst-case content (very long
 Stop only when a full pass finds zero problems. Then give me a short report of what you found and fixed. Save the final screenshots in a folder called screenshots. ${COMMIT}`,
   },
   seo: {
-    title: 'Get found on Google',
-    prompt: (b) => `Add SEO basics to the site: a unique title and meta description for every page, a share image for when the link is posted on social media, sitemap.xml, robots.txt, LocalBusiness schema with my business name, address, phone and opening hours, and descriptive alt text on every image.
+    title: 'SEO optimiser',
+    prompt: (b, extra, ctx) => `Make this site as well optimised for Google as possible, especially for local search. Work through these steps and fix everything you find.
 
+1. Keywords. From PRODUCT.md, the brief and the site's copy, work out what real customers would type into Google to find this business${b.address ? ` near ${b.address}` : ''}: one main keyword per page (for example "family dentist in Austin" for the home page, "children's dentist Austin" for a kids' services page) plus 2-3 related phrases. Save the plan to SEO-PLAN.md as a table: page, main keyword, related phrases, title, meta description.
+2. On every page, using that plan:
+   - A unique title of 50-60 characters with the main keyword first and the business name last.
+   - A unique meta description of 140-160 characters with the keyword and a clear reason to click.
+   - Exactly one H1 containing the main keyword naturally; H2/H3 in order, no skipped levels.
+   - Work the keyword and related phrases into the first paragraph and a few headings, naturally. Never stuff keywords or add filler. If a service page is thin (under about 300 words), add genuinely useful content: what's included, who it's for, what happens, FAQs. Only real facts from PRODUCT.md, CURRENT-SITE.md or the brief; never invent prices, awards, reviews or numbers.
+   - A canonical link, lang attribute and viewport tag.
+   - Open Graph and Twitter share tags with a share image (1200 x 630, under 300KB) in the site folder.
+   - Descriptive alt text on every image (what's in it, mentioning the place or service where it fits naturally). Width and height on every image, loading="lazy" on images below the top of the page, and every image compressed (WebP under 200KB).
+   - Descriptive internal links between related pages (not "click here"), and a tap-to-call phone link.
+3. Local SEO: LocalBusiness JSON-LD on the home page using the most specific type (for example Dentist, Plumber, Restaurant), with name, address, phone, opening hours, geo area served, URL, logo and image. Add FAQPage JSON-LD where there's an FAQ. Make sure name, address and phone are written exactly the same everywhere on the site.
+4. Site files: sitemap.xml listing every real page (not the thank-you or 404 pages), robots.txt pointing to it, a favicon, and a friendly 404 page.
+
+Business details:
 ${details(b)}
+Leave out any detail marked [not provided] rather than making one up. ${b.domain ? '' : 'If the website address is not provided, use https://example.com in canonical links, the sitemap and robots.txt, and list it as a to-do.'}
 
-Leave out any detail marked [not provided] rather than making one up, and tell me which ones are missing. If the website address is not provided, use https://example.com in sitemap.xml and robots.txt and tell me to update it once the site is live. ${COMMIT}`,
+5. Check your work with the app's SEO checker and keep fixing until the score is 95 or more (or only items you can't fix without real information are left):
+   node "${ctx.seoCheck}" site
+6. Then, if you can, run a Lighthouse check on the home page at ${ctx.previewUrl} (for example: npx --yes lighthouse ${ctx.previewUrl} --only-categories=seo,performance,accessibility,best-practices --output=json --output-path=.app/lighthouse.json --chrome-flags="--headless=new" --quiet) and fix what it flags until SEO is 100 and performance is 90 or more. If Lighthouse can't run on this computer, skip this step and say so.
+7. Write SEO-REPORT.md in plain English for a business owner: the final score, the keywords each page now targets, what you changed, and a short list of things only the owner can do (set up and verify a Google Business Profile with the same name, address and phone; ask happy customers for Google reviews; submit the sitemap in Google Search Console once the site is live; add the real domain if it's missing).
+
+${PREVIEW_NOTE(ctx.previewUrl)} ${COMMIT}`,
   },
   photos: {
     title: 'Swap in your real photos',

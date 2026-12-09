@@ -84,6 +84,7 @@ async function home() {
       ${list.map(p => `<a class="site" href="#/site/${esc(p.slug)}"><div class="card" style="height:100%">
         <h3>${esc(p.name || p.slug)}</h3><p class="muted small" style="margin:0 0 8px">${esc(p.business || '')}</p>
         ${p.running ? '<span class="tag run">Claude is working</span>' : `<span class="tag ${p.done.seo ? 'ok' : ''}">${Object.keys(p.done || {}).length} steps done</span>`}
+        ${p.previewUrl ? `<div style="margin-top:10px"><button class="btn small" data-preview="${esc(p.previewUrl)}" onclick="event.preventDefault();openPreview(this.dataset.preview,'desktop')">Preview</button></div>` : ''}
       </div></a>`).join('')}
     </div>
     <div class="card"><h2>Setup check</h2>
@@ -210,7 +211,7 @@ const STEP_INFO = {
   review: 'Impeccable critique, audit, layout, typeset and polish: the agency review round.',
   motion: 'Emil Kowalski’s skills make every animation fast and smooth, and cut cheap ones.',
   test: 'Claude opens the site in Chrome at desktop and phone size, clicks everything and fixes what breaks, until zero problems.',
-  seo: 'Page titles, descriptions, share image, sitemap and business details for Google.',
+  seo: 'SEO optimiser: picks the Google search words for each page, fixes titles, headings, text, images, share tags and local business details, then re-checks until it scores 95+ and writes a plain report.',
   photos: 'Puts your own photos in place of the placeholders, cropped, compressed and with alt text.',
   chatgptprompts: 'Writes a ready-to-paste ChatGPT prompt for each empty photo spot, with the file name and size. Shown below under "Make it yours".',
   genphotos: 'Makes matching photos for any empty spots, in the style of your chosen look. Team and customer photos are left for real ones.',
@@ -242,7 +243,7 @@ function render(p) {
   $app.innerHTML = `
   <div class="row" style="justify-content:space-between;margin-bottom:14px">
     <div><h1>${esc(p.brief.name || p.slug)}</h1><p class="muted" style="margin:0">${esc(p.brief.business || '')}</p></div>
-    <div class="row">${p.hasSite && p.previewUrl ? `<a class="btn dark" href="${esc(p.previewUrl)}" target="_blank" rel="noopener">Open preview ↗</a>` : ''}
+    <div class="row">${p.hasSite && p.previewUrl ? `<button class="btn" data-pv="desktop">Preview website</button><button class="btn ghost" data-pv="phone">Phone view</button><a class="btn ghost" href="${esc(p.previewUrl)}" target="_blank" rel="noopener">Open in new tab ↗</a>` : '<span class="muted small">The preview button appears once the site is built.</span>'}
       <button class="btn ghost" data-open="folder">Open folder</button></div>
   </div>
   ${miss.length ? `<div class="notice"><b>Missing information:</b> ${miss.map(m => esc(m.label)).join(', ')}. <a href="#" data-edit>Add it to the brief</a> so Claude can use it.</div>` : ''}
@@ -291,6 +292,17 @@ function render(p) {
           <button class="btn" id="autopilot" ${busy || !p.done.pick || !remaining.length ? 'disabled' : ''}>Autopilot: run ${remaining.length === p.pipeline.length ? 'all steps' : `the ${remaining.length} remaining step${remaining.length === 1 ? '' : 's'}`}</button>
           ${!p.done.pick ? '<span class="muted small">Pick a look first.</span>' : ''}
         </div>
+      </div>
+
+      <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">SEO</h2>${p.seo ? `<span class="tag ${p.seo.score >= 90 ? 'ok' : p.seo.score >= 70 ? 'run' : 'err'}" style="font-size:14px">Score ${p.seo.score}/100</span>` : ''}</div>
+        <p class="muted small">How well the site is set up to be found on Google. "Check score" is instant and free. "Optimise SEO" has Claude choose the search words for each page and fix everything until it scores 95 or more.</p>
+        <div class="row"><button class="btn small ghost" id="seoCheck" ${!p.hasSite ? 'disabled' : ''}>Check score</button>
+          <button class="btn small" data-run="seo" ${busy || !p.hasSite ? 'disabled' : ''}>Optimise SEO</button>
+          ${p.seoReport ? '<a href="#" data-toggle="seoText" class="small">Read the SEO report</a>' : ''}</div>
+        ${p.seoReport ? `<pre id="seoText" style="display:none;white-space:pre-wrap;font-size:13px">${esc(p.seoReport)}</pre>` : ''}
+        ${p.seo ? `<details style="margin-top:10px"><summary class="small">What still needs fixing (${p.seo.siteIssues.length + p.seo.pages.reduce((a, x) => a + x.issues.length, 0)})</summary>
+          ${p.seo.siteIssues.map(i => `<div class="small">• ${esc(i)}</div>`).join('')}
+          ${p.seo.pages.map(x => `<div class="small" style="margin-top:6px"><b>${esc(x.page)}</b> ${x.score}/100${x.issues.map(i => `<br>• ${esc(i)}`).join('')}</div>`).join('')}</details>` : ''}
       </div>
 
       <div class="card"><h2>4. Make it yours</h2>
@@ -410,6 +422,8 @@ function wire(p) {
   const pm = document.getElementById('pickMix'); if (pm) pm.onclick = () => run({ stage: 'pick', extra: document.getElementById('mix').value });
   q('[data-extra]').forEach(b => b.onclick = () => run({ stage: b.dataset.extra, extra: document.getElementById(b.dataset.src).value }));
   q('[data-copy]').forEach(b => b.onclick = async () => { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy prompt'; }, 1500); });
+  q('[data-pv]').forEach(b => b.onclick = () => openPreview(p.previewUrl, b.dataset.pv));
+  const sc = document.getElementById('seoCheck'); if (sc) sc.onclick = async () => { sc.textContent = 'Checking…'; try { await api(`/projects/${current}/seocheck`, { method: 'POST', body: {} }); } catch (e) { alertBox(e.message); } refresh(); };
   const ho = document.getElementById('handover'); if (ho) ho.onclick = () => run({ stage: 'handover', extra: document.getElementById('host').value });
   const ap = document.getElementById('autopilot'); if (ap) ap.onclick = () => run({ pipeline: true });
   const st = document.getElementById('stop'); if (st) st.onclick = () => api(`/projects/${current}/stop`, { method: 'POST', body: {} }).then(refresh);
@@ -451,6 +465,22 @@ function wire(p) {
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); upload([...e.dataTransfer.files]); };
 }
+
+// ---------- preview ----------
+function openPreview(url, mode) {
+  document.getElementById('pv')?.remove();
+  const d = document.createElement('div'); d.id = 'pv'; d.className = 'pv';
+  d.innerHTML = `<div class="pvbar"><div class="row"><button class="btn small ${mode === 'desktop' ? '' : 'ghost'}" data-m="desktop">Desktop</button><button class="btn small ${mode === 'phone' ? '' : 'ghost'}" data-m="phone">Phone</button>
+    <a class="btn small ghost" href="${esc(url)}" target="_blank" rel="noopener">Open in new tab ↗</a></div><button class="btn small dark" data-close>Close</button></div>
+    <div class="pvstage"><div class="pvframe ${mode}"><iframe src="${esc(url)}" title="Website preview"></iframe></div></div>`;
+  document.body.append(d);
+  const fit = () => { const f = d.querySelector('.pvframe'); if (!f.classList.contains('desktop')) { f.style.transform = ''; return; } const sc = Math.min(1, (d.clientWidth - 40) / 1440, (d.clientHeight - 90) / 900); f.style.transform = `scale(${sc})`; };
+  d.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { d.querySelector('.pvframe').className = 'pvframe ' + b.dataset.m; d.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('ghost', x !== b)); fit(); });
+  d.querySelector('[data-close]').onclick = () => d.remove();
+  window.addEventListener('resize', fit); fit();
+  document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { d.remove(); document.removeEventListener('keydown', esc); } });
+}
+window.openPreview = openPreview;
 
 // ---------- router ----------
 async function route() {

@@ -12,6 +12,7 @@ const settings = require('./lib/settings');
 const { makeZip, listFiles } = require('./lib/zip');
 const MAKE_PHOTO = path.join(__dirname, 'tools', 'make-photo.js');
 const FETCH_SITE = path.join(__dirname, 'tools', 'fetch-site.js');
+const SEO_CHECK = path.join(__dirname, 'tools', 'seo-check.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const KIT = ROOT; // .claude/skills and .claude/agents live here
@@ -139,9 +140,11 @@ function projectView(slug) {
   let currentMd = null; try { currentMd = fs.readFileSync(path.join(dir, 'CURRENT-SITE.md'), 'utf8'); } catch {}
   const photos = fs.existsSync(path.join(dir, 'photos')) ? fs.readdirSync(path.join(dir, 'photos')).filter(f => !f.startsWith('.')) : [];
   const job = jobs.get(slug);
+  let seo = null; try { seo = JSON.parse(fs.readFileSync(path.join(dir, 'seo-score.json'), 'utf8')); } catch {}
+  let seoReport = null; try { seoReport = fs.readFileSync(path.join(dir, 'SEO-REPORT.md'), 'utf8'); } catch {}
   let chatgptPrompts = []; try { chatgptPrompts = JSON.parse(fs.readFileSync(path.join(dir, 'photos', 'chatgpt-prompts.json'), 'utf8')); } catch {}
   return {
-    ...p, folder: dir, directions, direction, photos, brandFiles, brandMd, currentMd, chatgptPrompts,
+    ...p, folder: dir, directions, direction, photos, brandFiles, brandMd, currentMd, chatgptPrompts, seo, seoReport,
     defaultHost: settings.publicView().defaults.host,
     hasHowTo: fs.existsSync(path.join(dir, 'site', 'HOW-TO-HOST.md')),
     hasSite: fs.existsSync(path.join(dir, 'site', 'index.html')),
@@ -230,7 +233,7 @@ function runOnce(slug, stageKey, extra) {
     const guideCopy = path.join(projDir(slug), '.app', 'photo-guide.md');
     fs.mkdirSync(path.dirname(guideCopy), { recursive: true });
     fs.copyFileSync(path.join(__dirname, 'lib', 'photo-guide.md'), guideCopy);
-    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE };
+    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE, seoCheck: SEO_CHECK };
     const has = { brand: fs.existsSync(path.join(projDir(slug), 'BRAND.md')), current: fs.existsSync(path.join(projDir(slug), 'CURRENT-SITE.md')) };
     const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx) + contextRules(stageKey, has);
     if (!claudeBin) claudeBin = await findClaude();
@@ -370,8 +373,10 @@ const server = http.createServer(async (req, res) => {
 
     if (parts[1] === 'projects' && parts.length === 2) {
       if (req.method === 'GET') {
-        const list = fs.readdirSync(SITES).filter(validSlug).map(readProject).filter(Boolean)
-          .map(p => ({ slug: p.slug, name: p.brief.name, business: p.brief.business, done: p.done, updatedAt: p.updatedAt, running: jobs.has(p.slug) }))
+        const all = fs.readdirSync(SITES).filter(validSlug).map(readProject).filter(Boolean);
+        for (const p of all) if (fs.existsSync(path.join(projDir(p.slug), 'site', 'index.html'))) p.previewPort = await ensurePreview(p);
+        const list = all
+          .map(p => ({ slug: p.slug, name: p.brief.name, business: p.brief.business, done: p.done, updatedAt: p.updatedAt, running: jobs.has(p.slug), previewUrl: p.previewPort && fs.existsSync(path.join(projDir(p.slug), 'site', 'index.html')) ? `http://localhost:${p.previewPort}/` : null }))
           .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
         return send(res, 200, list);
       }
@@ -467,6 +472,14 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(path.join(projDir(slug), 'handover', folder + '.zip'), zip);
       res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${folder}.zip"`, 'Content-Length': zip.length });
       return res.end(zip);
+    }
+
+    if (action === 'seocheck' && req.method === 'POST') {
+      if (!fs.existsSync(path.join(projDir(slug), 'site', 'index.html'))) return send(res, 400, { error: 'Build the site first.' });
+      return execFile(process.execPath, [SEO_CHECK, 'site', '--json'], { cwd: projDir(slug), windowsHide: true, maxBuffer: 10 * 1024 * 1024 }, (err, out) => {
+        if (err) return send(res, 500, { error: 'The SEO check could not run.' });
+        send(res, 200, JSON.parse(out));
+      });
     }
 
     if (action === 'prompts' && req.method === 'GET') {

@@ -37,6 +37,15 @@ The home page has a **Setup check** that shows a green tick for everything that'
    photos, or type any other instruction.
 5. **Launch.** Open the site folder and drag it onto app.netlify.com/drop.
 
+## Preview and SEO
+
+- **Preview website** / **Phone view** on each site's page (and **Preview** on the home page)
+  shows the site at desktop or phone size inside the app.
+- **SEO** card: **Check score** runs `app/tools/seo-check.js` (instant, free) and lists what
+  to fix. **Optimise SEO** has Claude pick the search words for each page, fix titles,
+  descriptions, headings, text, images, share tags, local business data, sitemap and
+  robots, re-check until 95+, run Lighthouse if possible, and write SEO-REPORT.md.
+
 ## Handing a site to the customer
 
 In step 5, pick where the site will be hosted (Netlify, the customer's cPanel/FTP host,
