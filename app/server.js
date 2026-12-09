@@ -706,6 +706,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') {
+    console.log(`\n  Another copy of Website Builder is already using port ${PORT}.\n  Close its window (or restart the computer), then double-click "Start Website Builder.cmd" again.\n`);
+    process.exit(1);
+  }
+  throw e;
+});
 server.listen(PORT, '127.0.0.1', () => {
   const url = `http://localhost:${PORT}/`;
   console.log(`\n  Website Builder is running at ${url}\n  Leave this window open while you use it. Close it to stop the app.\n`);
