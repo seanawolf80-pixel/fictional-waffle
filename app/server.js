@@ -121,6 +121,9 @@ async function createProject(brief) {
   writeProject(p);
   if (await which('git')) {
     await new Promise(r => execFile('git', ['init', '-q'], { cwd: dir, windowsHide: true }, r));
+    // A name for the undo history of this site only, so saving checkpoints never fails.
+    await new Promise(r => execFile('git', ['config', 'user.name', 'Website Builder'], { cwd: dir, windowsHide: true }, r));
+    await new Promise(r => execFile('git', ['config', 'user.email', 'website-builder@localhost'], { cwd: dir, windowsHide: true }, r));
   }
   return p;
 }
@@ -271,6 +274,11 @@ function runOnce(slug, stageKey, extra) {
         }
         emit(slug, { kind: 'error', text: (stderr.trim() || `Claude Code exited (code ${code}).`).slice(-1500) });
       }
+      if (ok && stageKey === 'genphotos') {
+        const gen = path.join(projDir(slug), 'photos', 'generated');
+        const made = fs.existsSync(gen) ? fs.readdirSync(gen).filter(f => /\.(png|jpe?g|webp)$/i.test(f)).length : 0;
+        if (!made) { ok = false; emit(slug, { kind: 'error', text: 'No photos were made. Check the message above: usually the Google key needs billing turned on (aistudio.google.com, Billing). Then press "Generate photos for empty spots" again.' }); }
+      }
       if (ok) {
         const q = readProject(slug); q.done[stageKey] = new Date().toISOString(); writeProject(q);
         if (stageKey === 'brand') prefill(slug, 'brand-brief.json', 'brand guide');
@@ -302,7 +310,7 @@ async function runQueue(slug, queue) {
       if (job.stopped) break;
       job.stage = item.stage; job.queue = job.queue.slice(1);
       const ok = await runOnce(slug, item.stage, item.extra);
-      if (!ok) break;
+      if (!ok && item.stage !== 'genphotos') break; // missing photos shouldn't stop the rest
     }
   } finally {
     jobs.delete(slug);

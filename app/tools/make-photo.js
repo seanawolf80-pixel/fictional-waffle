@@ -36,8 +36,10 @@ const model = opt('model') || s.imageModel || settings.DEFAULT_IMAGE_MODEL;
     }).catch(e => ({ ok: false, status: 0, text: async () => e.message }));
     if (res.ok) { data = await res.json(); break; }
     const text = await res.text();
+    if (res.status === 429 && /limit: ?0|free_tier/i.test(text)) fail('BILLING NOT ON: Google says this API key has no image quota (free tier limit 0). Turn on billing for the key\'s project at aistudio.google.com (Billing), or use a key from a project with billing. No photos can be made until then.');
     if (![0, 429, 500, 503].includes(res.status) || attempt === 3) {
       if (res.status === 400 && /API key/i.test(text)) fail('Google says the API key is not valid. Check it on the Settings page.');
+      if (res.status === 429) fail('Google says too many requests right now (429). Wait a minute and try again.');
       if (res.status === 403) fail('Google refused the request (403). The key may not have the Gemini API turned on, or billing is not set up.');
       if (res.status === 404) fail(`the image model "${model}" was not found. Pick another one on the Settings page.`);
       fail(`Google returned ${res.status}: ${text.slice(0, 400)}`);
