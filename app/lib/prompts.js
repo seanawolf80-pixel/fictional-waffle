@@ -56,7 +56,7 @@ const stages = {
    8. Branding: logo file(s) in current-site/images, colours with hex codes, fonts (from branding.json and the images).
    9. Photos worth reusing: file name, what it shows, and quality (good / usable / poor). Copy the good, relevant ones (not logos, icons or stock-looking filler) into the photos folder, named from-website-NAME.
    10. What's weak about the current site that the new one should fix.
-4. Write existing-brief.json: a JSON object with any of these keys the site clearly answers: ${BRAND_FIELDS.map(f => `"${f}"`).join(', ')}. ("business" = what they do in one sentence, "audience" = who it's for, "action" = what visitors should do, "extra" = services, prices and other useful facts in a few lines.) Leave out keys the site doesn't answer.
+4. Write existing-brief.json: a JSON object with any of these keys the site clearly answers: ${BRAND_FIELDS.map(f => `"${f}"`).join(', ')}. ("business" = what they do in one sentence, "audience" = who it's for, "action" = what visitors should do, "extra" = services, prices and other useful facts in a few lines.) If the site sells products online, also add "products" (one product per line: name, price, short description, options) and "shopNotes" (shipping, pickup and returns, in a few lines). Leave out keys the site doesn't answer.
 
 Current brief, for context (the app only fills in empty fields):
 ${briefBlock(b)}
@@ -249,10 +249,14 @@ Don't make any images yourself. Tell me how many prompts you wrote and which spo
       }[m];
       return `This website needs a shop. Add it in the site's own design (DIRECTION.md, the existing pages and the design skills), so it feels like part of the same site, not a template.
 
-Do not copy any Shopify theme or other store theme: their code, layout and wording are someone else's. Use the common, well-proven shop patterns below and design them from scratch for this business.
+First, get inspiration from Shopify's own theme store:
+- Use WebSearch/WebFetch or Playwright on themes.shopify.com to find 3 themes that suit this kind of business and the chosen look (filter by industry and style; free themes like Dawn, Horizon and their presets are a good start). Open each theme's demo store and look at its home page product section, shop/collection page, product page and cart.
+- Write SHOP-INSPIRATION.md: for each theme, its name and link, and what works well (grid density, how photos are cropped, where the price and button sit, how options are picked, trust and shipping messages, the sticky add-to-cart on phones, the "you might also like" row). Then list the ideas you'll use here.
+- Use the ideas, not the theme: never copy a theme's code, CSS, images, icons, fonts or wording. Shopify themes are copyrighted, and the paid ones are licensed. Everything you build must be your own code in this site's own design (DIRECTION.md, BRAND.md if present, the existing pages and the design skills).
+- If the theme store won't load, carry on with the proven patterns below.
 
 PRODUCTS (from the brief; use exactly these names, prices and details, and never invent prices or products):
-${b.products && String(b.products).trim() ? String(b.products).trim() : '[No products given. Make 4 clearly marked sample products with "[Sample]" in the name and price 0, and list them as a to-do.]'}
+${b.products && String(b.products).trim() ? String(b.products).trim() : '[No products given. If CURRENT-SITE.md lists products, use those exactly. Otherwise make 4 clearly marked sample products with "[Sample]" in the name and price 0, and list them as a to-do.]'}
 
 SHIPPING, PICKUP AND RETURNS: ${b.shopNotes && String(b.shopNotes).trim() ? String(b.shopNotes).trim() : '[not provided: write sensible placeholder text marked [Check] and list it as a to-do]'}
 

@@ -50,7 +50,7 @@ function briefForm(b = {}, prefilled = {}) {
     <label class="tick" style="margin:0;font-weight:400"><input type="radio" name="pm" data-radio="photoMethod" value="nanobanana" ${b.photoMethod !== 'chatgpt' ? 'checked' : ''}> Make them automatically (Google Nano Banana, needs a key)</label>
     <label class="tick" style="margin:0;font-weight:400"><input type="radio" name="pm" data-radio="photoMethod" value="chatgpt" ${b.photoMethod === 'chatgpt' ? 'checked' : ''}> Give me ChatGPT prompts to paste</label>
   </div>
-  ${shopForm(b)}`;
+  ${shopForm({ ...b, __pre: prefilled })}`;
 }
 
 const SHOP_CHOICES = [
@@ -67,7 +67,7 @@ function shopForm(b) {
   <div ${on ? '' : 'hidden'} style="margin:6px 0 0 28px">
     <p class="small muted" style="margin:0 0 6px">How customers pay:</p>
     ${SHOP_CHOICES.map(c => `<label class="tick" style="margin:0 0 6px;font-weight:400"><input type="radio" name="sm" data-radio="shopMethod" value="${c.v}" ${pick === c.v ? 'checked' : ''}> <span><b>${esc(c.label)}</b>${c.v === 'stripe' ? ' <span class="tag ok">recommended</span>' : ''}<br><span class="small muted">${esc(c.tip)}</span></span></label>`).join('')}
-    <label for="f-products" style="margin-top:10px">Products <span class="hint">(one per line: name, price, short description, sizes or colours)</span></label>
+    <label for="f-products" style="margin-top:10px">Products ${b.__pre && b.__pre.products ? `<span class="tag run">from ${esc(b.__pre.products)}, please check</span>` : ''} <span class="hint">(one per line: name, price, short description, sizes or colours. Leave empty to use the ones on their current website.)</span></label>
     <textarea id="f-products" data-k="products" placeholder="Whitening kit, $89, take-home kit with custom trays&#10;Electric toothbrush, $129, sonic, 3 colours: white, black, pink">${esc(b.products || '')}</textarea>
     <label for="f-shopNotes" style="margin-top:10px">Shipping, pickup and returns <span class="hint">(optional)</span></label>
     <textarea id="f-shopNotes" data-k="shopNotes" placeholder="Free pickup in store. Australia-wide shipping $10, free over $100. Returns within 30 days if unopened.">${esc(b.shopNotes || '')}</textarea>
@@ -94,6 +94,7 @@ async function home() {
     ['Google Chrome (for testing)', h.chrome.ok, h.chrome.ok ? 'installed' : 'Install Google Chrome so Claude can test your site'],
     ['Photo generator (optional)', h.photoKey.ok, h.photoKey.ok ? 'Google API key saved' : 'Add a Google API key in Settings to generate photos'],
     ['Website reader (optional)', h.firecrawl.ok, h.firecrawl.ok ? 'Firecrawl key saved' : 'Works without a key for a few sites; add a free Firecrawl key in Settings for more'],
+    ['One-click publishing (optional)', h.netlify && h.netlify.ok, h.netlify && h.netlify.ok ? 'Netlify token saved' : 'Add a free Netlify token in Settings to publish sites in one click'],
     ['Design skills', h.skills.every(s => s.ok), h.skills.every(s => s.ok) ? `${h.skills.length} skills ready` : 'Missing: ' + h.skills.filter(s => !s.ok).map(s => s.name).join(', ')],
   ];
   const allOk = h.node.ok && h.claude.ok && h.git.ok;
@@ -195,6 +196,17 @@ async function settingsPage() {
       </div>
       <div class="row" style="margin-top:14px"><button class="btn" id="savedefs">Save starting settings</button><span id="msgdefs" class="muted small"></span></div>
     </div>
+    <div class="card"><h2>Publishing (Netlify)</h2>
+      <p>Lets the <b>Publish to Netlify</b> button put a website online in one click, with the contact form switched on. Netlify's free plan is plenty for small business sites.</p>
+      <ol class="small">
+        <li>Sign up or log in free at <a href="https://app.netlify.com/signup" target="_blank" rel="noopener">netlify.com</a>.</li>
+        <li>Open <a href="https://app.netlify.com/user/applications#personal-access-tokens" target="_blank" rel="noopener">Applications</a>, click <b>New access token</b>, call it Website Builder, pick <b>No expiration</b> and copy it.</li>
+        <li>Paste it below and press Save. It's stored only on this PC.</li>
+      </ol>
+      <label for="nlkey">Netlify access token ${s.hasNetlify ? `<span class="tag ok">saved ${esc(s.netlifyHint)}</span>` : ''}</label>
+      <input id="nlkey" type="password" autocomplete="off" placeholder="${s.hasNetlify ? 'Paste a new token to replace the saved one' : 'nfp_…'}">
+      <div class="row" style="margin-top:14px"><button class="btn" id="savenl">Save</button>${s.hasNetlify ? '<button class="btn ghost" id="removenl">Remove token</button>' : ''}<span id="msgnl" class="muted small"></span></div>
+    </div>
     <div class="card"><h2>Website reader (Firecrawl)</h2>
       <p>When a business already has a website, Claude uses <b>Firecrawl</b> to read it: services, prices, contact details, opening hours, real testimonials, the logo, colours and photos. It then fills in the brief for you to check.</p>
       <p class="small muted">Cost: Firecrawl's free plan gives 1,000 credits every month with no card needed. Reading one website uses about 1 credit per page, so roughly 15 to 20 credits a site. That's about 50 websites a month for free. It works without a key too, but with tighter limits.</p>
@@ -216,6 +228,11 @@ async function settingsPage() {
     const k = document.getElementById('fckey').value.trim(); if (!k) return;
     await api('/settings', { method: 'PUT', body: { firecrawlApiKey: k } }); settingsPage().then(() => { document.getElementById('msgfc').textContent = 'Saved.'; });
   };
+  document.getElementById('savenl').onclick = async () => {
+    const k = document.getElementById('nlkey').value.trim(); if (!k) return;
+    await api('/settings', { method: 'PUT', body: { netlifyToken: k } }); settingsPage().then(() => { document.getElementById('msgnl').textContent = 'Saved.'; });
+  };
+  const rmnl = document.getElementById('removenl'); if (rmnl) rmnl.onclick = async () => { await api('/settings', { method: 'PUT', body: { netlifyToken: '' } }); settingsPage(); };
   const rmfc = document.getElementById('removefc'); if (rmfc) rmfc.onclick = async () => { await api('/settings', { method: 'PUT', body: { firecrawlApiKey: '' } }); settingsPage(); };
   document.getElementById('save').onclick = async () => {
     const body = { imageModel: document.getElementById('model').value };
@@ -239,6 +256,39 @@ const STEP_INFO = {
   shop: 'Adds the shop in the site’s own design: shop page, a page for every product, checkout buttons, thanks page, shipping and returns, and a set-up guide for the owner.',
   genphotos: 'Makes matching photos for any empty spots, in the style of your chosen look. Team and customer photos are left for real ones.',
 };
+
+function launchBox(p, busy) {
+  const n = p.netlify || {};
+  const live = !!n.url;
+  const stale = live && p.siteChangedAt && n.publishedAt && p.siteChangedAt > n.publishedAt;
+  const byHand = `<details class="small" style="margin-top:12px"><summary>Do it by hand instead</summary>
+      <ol class="launch">
+        <li><a class="btn small ghost" href="https://app.netlify.com/drop" target="_blank" rel="noopener">Open Netlify Drop</a> <button class="btn small ghost" data-open="site" ${p.hasSite ? '' : 'disabled'}>Open the site folder</button></li>
+        <li>Drag the <b>site</b> folder onto the Netlify page (sign up free if asked).</li>
+        <li>In the new Netlify site, open <b>Forms</b>, click <b>Enable form detection</b>, then drag the folder in again on the <b>Deploys</b> page.</li>
+      </ol></details>`;
+  if (!p.hasNetlify) return `
+    <p style="margin-top:0">Put the website online with one click. One-time setup: <a href="#/settings">add a free Netlify access token in Settings</a> (takes a minute).</p>${byHand}`;
+  return `
+    <div class="row">
+      <button class="btn" id="publish" ${busy || !p.hasSite ? 'disabled' : ''}>${live ? 'Update live site' : 'Publish to Netlify'}</button>
+      ${live ? `<a class="btn ghost" href="${esc(n.url)}" target="_blank" rel="noopener">Open live site</a>
+        <button class="btn small ghost" id="copylive">Copy link</button>` : ''}
+      <span id="pubmsg" class="small muted">${stale ? '<span class="tag run">changes not live yet</span>' : live ? `<span class="tag ok">live</span> updated ${esc(new Date(n.publishedAt).toLocaleString())}` : 'Uploads the site, turns on the contact form and gives you the live link.'}</span>
+    </div>
+    ${live ? `<p class="small" style="margin:10px 0 0">Live link: <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.url)}</a>. Contact form messages show up under <a href="${esc(n.adminUrl)}/forms" target="_blank" rel="noopener">Forms on Netlify</a>, where you can turn on email alerts.</p>
+    <details class="small" style="margin-top:12px" ${n.domain ? 'open' : ''}><summary><b>Connect a domain</b> ${n.domain ? `<span class="tag ok">${esc(n.domain)}</span>` : ''}</summary>
+      <div class="row" style="margin-top:8px"><input id="domain" style="max-width:280px" placeholder="smilestreet.com.au" value="${esc(n.domain || String(p.brief.domain || '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, ''))}">
+        <button class="btn small" id="connectdomain">Connect</button><span id="dommsg" class="muted"></span></div>
+      ${n.domain ? `<ol class="launch">
+        <li>Log in where the domain was bought (for example GoDaddy, Crazy Domains or VentraIP) and open its <b>DNS</b> settings.</li>
+        <li>Add or change an <b>A record</b>: host <code>@</code>, value <code>75.2.60.5</code>.</li>
+        <li>Add or change a <b>CNAME record</b>: host <code>www</code>, value <code>${esc(n.name)}.netlify.app</code>.</li>
+        <li>Wait. It usually works within an hour, and can take up to 48 hours. Netlify adds the padlock (https) by itself.</li>
+      </ol><p class="small muted">Stuck? <a href="${esc(n.adminUrl)}/domain-management" target="_blank" rel="noopener">Open domain settings on Netlify</a>.</p>` : ''}
+    </details>` : ''}
+    ${byHand}`;
+}
 
 async function site(slug) {
   current = slug;
@@ -352,13 +402,7 @@ function render(p) {
       </div>
 
       <div class="card"><h2>5. Launch for free</h2>
-        <ol class="launch">
-          <li>Go to <a href="https://app.netlify.com/drop" target="_blank" rel="noopener">app.netlify.com/drop</a> and create a free Netlify account.</li>
-          <li><button class="btn small ghost" data-open="site" ${p.hasSite ? '' : 'disabled'}>Open the site folder</button> and drag the <b>site</b> folder (not the whole project) onto the Netlify page.</li>
-          <li>In your new Netlify site, open <b>Forms</b> and click <b>Enable form detection</b>. Then drag the site folder in again on the <b>Deploys</b> page.</li>
-          <li>Fill in your own contact form on the live link. Messages show up under Forms in Netlify, where you can turn on email notifications.</li>
-          <li>Changed something? Drag the site folder onto the Deploys page again.</li>
-        </ol>
+        ${launchBox(p, busy)}
         <h3 style="margin-top:18px">Hand it over to the customer</h3>
         <p class="small muted" style="margin-top:0">Claude checks the site works on its own, sets up the contact form for where it will be hosted, and writes a plain-English HOW-TO-HOST guide for the customer inside the site folder. Then download the zip and send it.</p>
         <label for="host">Where will it be hosted?</label>
@@ -368,7 +412,6 @@ function render(p) {
           ${p.hasSite ? `<a class="btn small ${p.done.handover ? '' : 'ghost'}" href="/api/projects/${esc(p.slug)}/download">Download site (.zip)</a>` : ''}
           ${p.done.handover ? '<span class="tag ok">ready</span>' : ''}
         </div>
-        <p class="small muted">Own domain? Send Claude: <i>"Walk me step by step through connecting my domain ${esc(p.brief.domain || '[yourdomain.com]')} to my Netlify site."</i></p>
       </div>
     </div>
 
@@ -447,6 +490,18 @@ function wire(p) {
   q('[data-copy]').forEach(b => b.onclick = async () => { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy prompt'; }, 1500); });
   q('[data-pv]').forEach(b => b.onclick = () => openPreview(p.previewUrl, b.dataset.pv));
   const sc = document.getElementById('seoCheck'); if (sc) sc.onclick = async () => { sc.textContent = 'Checking…'; try { await api(`/projects/${current}/seocheck`, { method: 'POST', body: {} }); } catch (e) { alertBox(e.message); } refresh(); };
+  const pub = document.getElementById('publish'); if (pub) pub.onclick = async () => {
+    pub.disabled = true; pub.textContent = 'Publishing…'; document.getElementById('pubmsg').textContent = 'This takes about 30 seconds.';
+    let err = null; try { await api(`/projects/${current}/publish`, { method: 'POST' }); } catch (e) { err = e.message; }
+    render(await api(`/projects/${current}`));
+    if (err) { const m = document.getElementById('pubmsg'); if (m) m.innerHTML = `<span class="tag err">${esc(err)}</span>`; }
+  };
+  const cl = document.getElementById('copylive'); if (cl) cl.onclick = () => { navigator.clipboard.writeText(cl.previousElementSibling.href); cl.textContent = 'Copied'; };
+  const cd = document.getElementById('connectdomain'); if (cd) cd.onclick = async () => {
+    cd.disabled = true; document.getElementById('dommsg').textContent = 'Connecting…';
+    try { await api(`/projects/${current}/domain`, { method: 'POST', body: { domain: document.getElementById('domain').value } }); render(await api(`/projects/${current}`)); }
+    catch (e) { document.getElementById('dommsg').textContent = e.message; cd.disabled = false; }
+  };
   const ho = document.getElementById('handover'); if (ho) ho.onclick = () => run({ stage: 'handover', extra: document.getElementById('host').value });
   const ap = document.getElementById('autopilot'); if (ap) ap.onclick = () => run({ pipeline: true });
   const st = document.getElementById('stop'); if (st) st.onclick = () => api(`/projects/${current}/stop`, { method: 'POST', body: {} }).then(refresh);

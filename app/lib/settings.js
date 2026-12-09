@@ -35,6 +35,8 @@ function publicView() {
   const fc = s.firecrawlApiKey || process.env.FIRECRAWL_API_KEY || '';
   return { hasKey: !!key, keyHint: key ? '…' + key.slice(-4) : '', imageModel: s.imageModel || DEFAULT_IMAGE_MODEL, models: IMAGE_MODELS,
     defaults: { ...DEFAULTS, ...cleanDefaults(s.defaults) }, hosts: HOSTS,
-    hasFirecrawl: !!fc, firecrawlHint: fc ? '…' + fc.slice(-4) : '', file: FILE };
+    hasFirecrawl: !!fc, firecrawlHint: fc ? '…' + fc.slice(-4) : '',
+    hasNetlify: !!netlifyToken(), netlifyHint: netlifyToken() ? '…' + netlifyToken().slice(-4) : '', file: FILE };
 }
-module.exports = { read, write, publicView, cleanDefaults, FILE, DEFAULT_IMAGE_MODEL };
+function netlifyToken() { return read().netlifyToken || process.env.NETLIFY_AUTH_TOKEN || ''; }
+module.exports = { read, write, publicView, cleanDefaults, netlifyToken, FILE, DEFAULT_IMAGE_MODEL };

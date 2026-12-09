@@ -10,6 +10,9 @@ const { spawn, execFile } = require('child_process');
 const { stages, pipelineFor, productMd, contextRules, BRAND_FIELDS, needsShop } = require('./lib/prompts');
 const settings = require('./lib/settings');
 const { makeZip, listFiles } = require('./lib/zip');
+const netlify = require('./lib/netlify');
+// Files in the site folder that never go to the customer or the web.
+const siteSkip = rel => /^(\.|screenshots\/|node_modules\/)/.test(rel) || /(^|\/)\.(DS_Store|git)/.test(rel);
 const MAKE_PHOTO = path.join(__dirname, 'tools', 'make-photo.js');
 const FETCH_SITE = path.join(__dirname, 'tools', 'fetch-site.js');
 const SEO_CHECK = path.join(__dirname, 'tools', 'seo-check.js');
@@ -81,6 +84,7 @@ async function health() {
     skills,
     photoKey: { ok: settings.publicView().hasKey },
     firecrawl: { ok: settings.publicView().hasFirecrawl },
+    netlify: { ok: settings.publicView().hasNetlify },
     sitesFolder: SITES,
   };
 }
@@ -153,6 +157,8 @@ function projectView(slug) {
     stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.title])),
     pipeline: pipelineFor(p.brief, photos.length > 0),
     photoKey: settings.publicView().hasKey,
+    hasNetlify: settings.publicView().hasNetlify,
+    siteChangedAt: p.netlify && fs.existsSync(path.join(dir, 'site')) ? new Date(Math.max(0, ...listFiles(path.join(dir, 'site'), path.join(dir, 'site'), siteSkip).map(f => fs.statSync(f.full).mtimeMs))).toISOString() : null,
   };
 }
 
@@ -300,10 +306,12 @@ function runOnce(slug, stageKey, extra) {
 function prefill(slug, file, source) {
   let found; try { found = JSON.parse(fs.readFileSync(path.join(projDir(slug), file), 'utf8')); } catch { return; }
   const p = readProject(slug); p.prefilled = p.prefilled || {}; const filled = [];
-  for (const k of BRAND_FIELDS) {
+  for (const k of [...BRAND_FIELDS, 'products', 'shopNotes']) {
     const v = found && typeof found[k] === 'string' ? found[k].trim() : '';
-    if (v && !String(p.brief[k] || '').trim()) { p.brief[k] = v.slice(0, 2000); p.prefilled[k] = source; filled.push(k); }
+    if (v && !String(p.brief[k] || '').trim()) { p.brief[k] = v.slice(0, k === 'products' ? 6000 : 2000); p.prefilled[k] = source; filled.push(k); }
   }
+  // They already sell online: turn the shop on (unless it was switched off on purpose).
+  if (filled.includes('products') && p.brief.needsShop === undefined) { p.brief.needsShop = true; filled.push('needs a shop'); }
   writeProject(p);
   if (!p.done.pick) fs.writeFileSync(path.join(projDir(slug), 'PRODUCT.md'), productMd(p.brief));
   emit(slug, { kind: 'info', text: filled.length ? `Filled in from the ${source}: ${filled.join(', ')}. Please check them in the brief.` : `Nothing new to fill in from the ${source}.` });
@@ -365,6 +373,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.geminiApiKey === 'string') next.geminiApiKey = b.geminiApiKey.trim();
         if (b.defaults && typeof b.defaults === 'object') next.defaults = settings.cleanDefaults(b.defaults);
         if (typeof b.firecrawlApiKey === 'string') next.firecrawlApiKey = b.firecrawlApiKey.trim();
+        if (typeof b.netlifyToken === 'string') next.netlifyToken = b.netlifyToken.trim();
         if (typeof b.imageModel === 'string' && /^[a-z0-9.\-]{3,60}$/.test(b.imageModel)) next.imageModel = b.imageModel;
         settings.write(next);
       }
@@ -461,11 +470,38 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { saved: name });
     }
 
+    if (action === 'publish' && req.method === 'POST') {
+      const token = settings.netlifyToken();
+      if (!token) return send(res, 400, { error: 'Add a Netlify access token on the Settings page first.' });
+      if (jobs.has(slug)) return send(res, 409, { error: 'Wait until Claude has finished the current step.' });
+      const siteDir = path.join(projDir(slug), 'site');
+      if (!fs.existsSync(path.join(siteDir, 'index.html'))) return send(res, 400, { error: 'Build the site first.' });
+      const zip = makeZip(listFiles(siteDir, siteDir, siteSkip).map(f => ({ full: f.full, name: f.rel })));
+      const p = readProject(slug);
+      try {
+        const out = await netlify.publish(token, p.netlify, p.brief.name || slug, zip, text => emit(slug, { kind: 'info', text }));
+        const q = readProject(slug); q.netlify = { ...(q.netlify || {}), ...out }; writeProject(q);
+        emit(slug, { kind: 'done', text: `Live on Netlify: ${out.url}` });
+        return send(res, 200, q.netlify);
+      } catch (e) { emit(slug, { kind: 'error', text: e.message }); return send(res, 502, { error: e.message }); }
+    }
+
+    if (action === 'domain' && req.method === 'POST') {
+      const token = settings.netlifyToken(); const p = readProject(slug);
+      if (!token || !p.netlify || !p.netlify.siteId) return send(res, 400, { error: 'Publish the site to Netlify first.' });
+      const { domain } = await readJson(req);
+      try {
+        const out = await netlify.connectDomain(token, p.netlify.siteId, domain || '');
+        p.netlify = { ...p.netlify, ...out }; writeProject(p);
+        return send(res, 200, p.netlify);
+      } catch (e) { return send(res, e.status ? 502 : 400, { error: e.message }); }
+    }
+
     if (action === 'download' && req.method === 'GET') {
       const siteDir = path.join(projDir(slug), 'site');
       if (!fs.existsSync(path.join(siteDir, 'index.html'))) return send(res, 404, { error: 'The site has not been built yet.' });
       const folder = slugify((readProject(slug).brief.name || slug)) + '-website';
-      const files = listFiles(siteDir, siteDir, (rel) => /^(\.|screenshots\/|node_modules\/)/.test(rel) || /(^|\/)\.(DS_Store|git)/.test(rel))
+      const files = listFiles(siteDir, siteDir, siteSkip)
         .map(f => ({ full: f.full, name: `${folder}/${f.rel}` }));
       const zip = makeZip(files);
       fs.mkdirSync(path.join(projDir(slug), 'handover'), { recursive: true });

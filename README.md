@@ -59,6 +59,10 @@ How customers pay:
 
 Product photos are never generated, because they must show the real products. They're listed as "needs a real photo".
 
+## Publishing in one click (Netlify)
+
+One-time setup: in Settings, paste a free Netlify access token (Netlify > Applications > New access token). After that, step 5 has a **Publish to Netlify** button. It creates the Netlify site, switches on the contact form, uploads the site folder and shows the live link. After changes, the same button reads **Update live site**. **Connect a domain** adds the customer's domain to the Netlify site and shows the two DNS records to add where the domain was bought. The drag-and-drop steps are still there under "Do it by hand".
+
 ## Handing a site to the customer
 
 In step 5, pick where the site will be hosted (Netlify, the customer's cPanel/FTP host,
