@@ -1,0 +1,5 @@
+/* Testimonials use the carousel: <section data-kit="carousel" class="kit-testimonials"><div class="kit-track"><blockquote>..<cite>Name</cite></blockquote>..</div></section>
+   Only real, verified reviews, word for word, with the name as given. */
+.kit-testimonials blockquote { margin: 0; padding: var(--kit-space-m); border: 1px solid var(--kit-line); border-radius: var(--kit-radius); display: flex; flex-direction: column; gap: var(--kit-space-s); }
+.kit-testimonials blockquote p { margin: 0; font-size: var(--kit-step-1); line-height: 1.45; }
+.kit-testimonials cite { font-style: normal; color: var(--kit-muted); font-size: var(--kit-step--1); }

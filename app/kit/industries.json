@@ -1,0 +1,130 @@
+{
+  "_about": "Industry design strategies. Starting points, not templates. design-engine.js picks the best match from the brief (business, audience, extra) by keywords, then sets the animation level. Add an industry by copying a block.",
+  "levels": {
+    "1": { "name": "Refined professional", "summary": "Native CSS, light transitions, subtle hover states, restrained entrance animation. Clarity and trust first.", "libraries": ["motion?"], "maxReveal": 500 },
+    "2": { "name": "Premium commercial", "summary": "GSAP and ScrollTrigger for a few choreographed moments, selective Motion microinteractions, interactive galleries and custom animated sections.", "libraries": ["gsap:ScrollTrigger", "embla?"], "maxReveal": 700 },
+    "3": { "name": "Cinematic editorial", "summary": "Scroll storytelling, typography sequences (SplitText), image masking, parallax, video and careful page transitions. Smooth scrolling only if it helps.", "libraries": ["gsap:ScrollTrigger,SplitText,Flip", "lenis?", "embla?"], "maxReveal": 900 },
+    "4": { "name": "Immersive flagship", "summary": "WebGL or Three.js scenes and advanced GSAP timelines for interactive product or environment demos, only when commercially justified, always with a light fallback.", "libraries": ["gsap:ScrollTrigger,SplitText,Flip", "three?", "lenis?"], "maxReveal": 1000 }
+  },
+  "industries": [
+    {
+      "id": "cleaning", "name": "Cleaning company",
+      "match": ["clean", "cleaning", "maid", "housekeep", "carpet", "window wash", "pressure wash", "janitor", "end of lease", "bond clean"],
+      "level": 2, "maxLevel": 3,
+      "tone": "Warm, calm, trustworthy. Warm natural colours, light neutrals with one confident accent.",
+      "type": "Restrained, friendly sans or soft serif headlines; very readable body.",
+      "photography": "Premium editorial interiors in soft daylight, finished spaces, real team at work. No generic stock photos of cleaning equipment, no cartoon illustrations.",
+      "components": ["before-after", "service-selector", "quote-form", "testimonials", "accordion", "enquiry-bar", "image-reveal"],
+      "motionIdeas": "Interactive before-and-after comparison, subtle image reveals, a short animated explanation of what's included in a clean.",
+      "priorities": ["Trust and reliability", "Verified customer reviews", "Service areas", "Recurring cleaning enquiries", "Simple quote request"],
+      "avoid": ["Stock photos of mops and spray bottles", "Cartoon illustrations", "Sparkle effects"]
+    },
+    {
+      "id": "trades", "name": "Electricians and trade businesses",
+      "match": ["electric", "plumb", "builder", "building", "construction", "carpent", "roof", "landscap", "concret", "tiling", "tiler", "painter", "painting", "hvac", "air con", "solar", "renovat", "joiner", "fencing", "handyman", "trade"],
+      "level": 2, "maxLevel": 3,
+      "tone": "Confident, precise, premium. Controlled contrast, a strong dark or light base and one bold accent.",
+      "type": "Bold, tight headline type; clean technical sans for details.",
+      "photography": "Architectural photography of finished projects, real crew and details of craft.",
+      "components": ["image-reveal", "gallery", "stat-counter", "service-selector", "quote-form", "enquiry-bar", "testimonials", "accordion"],
+      "motionIdeas": "Technical SVG line drawings that draw in (DrawSVG), animated lighting or circuit details for electricians, interactive project gallery.",
+      "priorities": ["Verified licences and qualifications", "Completed projects", "Service areas", "Phone enquiries", "Quote requests"],
+      "avoid": ["Generic trade templates", "Hard-hat stock photos", "Excessive industrial effects", "Fake star ratings"]
+    },
+    {
+      "id": "health", "name": "Healthcare and dental practices",
+      "match": ["dental", "dentist", "orthodont", "clinic", "medical", "doctor", "gp ", "physio", "chiro", "health", "therap", "counsell", "psycholog", "optometr", "podiatr", "vet", "osteo"],
+      "level": 1, "maxLevel": 2,
+      "tone": "Calm, warm, reassuring. Soft natural colours, high legibility, nothing clinical or cold.",
+      "type": "Gentle, highly readable type with generous line height.",
+      "photography": "Natural light, real rooms and team, relaxed patients. No cold blue-and-white stock imagery.",
+      "components": ["accordion", "service-selector", "testimonials", "enquiry-bar", "quote-form"],
+      "motionIdeas": "Restrained reveals, calm transitions, clear treatment steps that unfold.",
+      "priorities": ["Credibility", "Patient comfort", "Clear treatment information", "Accessible appointment booking", "Fees and health funds"],
+      "avoid": ["Clinical blue stock photos", "Busy motion", "Medical claims that can't be backed up"]
+    },
+    {
+      "id": "professional", "name": "Professional services",
+      "match": ["account", "bookkeep", "law", "lawyer", "legal", "solicitor", "financ", "advisor", "adviser", "insurance", "mortgage", "consult", "real estate", "conveyanc", "tax"],
+      "level": 1, "maxLevel": 2,
+      "tone": "Clear, credible, quietly premium. Restrained palette, strong hierarchy.",
+      "type": "Refined serif or precise sans headlines, excellent body readability.",
+      "photography": "Real people and offices, candid and warm, never posed handshakes.",
+      "components": ["service-selector", "accordion", "testimonials", "stat-counter", "enquiry-bar"],
+      "motionIdeas": "Minimal: considered hover states, gentle reveals, progressive disclosure of services.",
+      "priorities": ["Expertise and credentials", "Clear services and fees", "Easy first consultation"],
+      "avoid": ["Handshake stock photos", "Jargon", "Flashy motion"]
+    },
+    {
+      "id": "luxury", "name": "Luxury, interiors and architecture",
+      "match": ["luxury", "interior", "architect", "jewel", "fashion", "boutique", "design studio", "furniture", "gallery", "bespoke", "villa", "resort", "winery", "atelier"],
+      "level": 3, "maxLevel": 4,
+      "tone": "Editorial, refined, confident restraint. Deep neutrals, generous space.",
+      "type": "Distinctive display type paired with a quiet sans; large typographic moments.",
+      "photography": "Immersive editorial photography and video, product or space led.",
+      "components": ["image-reveal", "split-headline", "sticky-story", "gallery", "testimonials", "enquiry-bar"],
+      "motionIdeas": "Typography sequences, masked image reveals, sticky editorial storytelling, smooth page transitions.",
+      "priorities": ["Craft and story", "Portfolio", "Enquiry or appointment"],
+      "avoid": ["Clutter", "Discount language", "Template layouts"]
+    },
+    {
+      "id": "hospitality", "name": "Hospitality, food and venues",
+      "match": ["cafe", "café", "restaurant", "bakery", "bar ", "brewery", "coffee", "catering", "hotel", "venue", "food", "pizza", "deli", "patisserie"],
+      "level": 2, "maxLevel": 3,
+      "tone": "Inviting and sensory. Colour and texture from the food and space.",
+      "type": "Characterful headlines, warm readable body.",
+      "photography": "Appetising, natural-light food and real space, people enjoying it.",
+      "components": ["image-reveal", "gallery", "testimonials", "enquiry-bar", "accordion"],
+      "motionIdeas": "Image-led reveals, a gentle menu or venue story, booking always one tap away.",
+      "priorities": ["Menu", "Opening hours and location", "Bookings or orders", "Reviews"],
+      "avoid": ["PDF-only menus", "Hidden opening hours", "Autoplay sound"]
+    },
+    {
+      "id": "beauty", "name": "Beauty, wellness and fitness",
+      "match": ["salon", "beauty", "spa", "massage", "nail", "barber", "hair", "skin", "wellness", "yoga", "pilates", "gym", "fitness", "lash", "brow"],
+      "level": 2, "maxLevel": 3,
+      "tone": "Polished, sensory, calm or energetic to match the brand.",
+      "type": "Elegant display type, clean body.",
+      "photography": "Real results with permission, the space, close-up textures.",
+      "components": ["service-selector", "gallery", "testimonials", "enquiry-bar", "accordion", "image-reveal"],
+      "motionIdeas": "Soft image reveals, a services and pricing selector, smooth booking flow.",
+      "priorities": ["Services and prices", "Online booking", "Reviews", "Location"],
+      "avoid": ["Over-retouched stock", "Fake before/after results"]
+    },
+    {
+      "id": "saas", "name": "SaaS and software",
+      "match": ["saas", "software", "app ", "platform", "startup", "api", "dashboard", "ai ", "tech", "subscription"],
+      "level": 3, "maxLevel": 4,
+      "tone": "Sharp, modern, product-first.",
+      "type": "Precise grotesk headlines, crisp UI-style details.",
+      "photography": "Real product UI, not stock.",
+      "components": ["sticky-story", "split-headline", "service-selector", "accordion", "testimonials", "stat-counter"],
+      "motionIdeas": "Interactive product demos, animated dashboards, feature explanations that build on scroll.",
+      "priorities": ["Clear value proposition", "Product demo", "Transparent pricing", "Strong signup journey"],
+      "avoid": ["Abstract blob illustrations", "Vague claims", "Fake logos"]
+    },
+    {
+      "id": "retail", "name": "Retail and products",
+      "match": ["shop", "store", "retail", "product", "brand", "ecommerce", "e-commerce", "candle", "homewares", "clothing", "skincare"],
+      "level": 2, "maxLevel": 3,
+      "tone": "Product-led and on-brand.",
+      "type": "Brand-led headlines, clear product information.",
+      "photography": "Real product photography on brand backgrounds, lifestyle in use.",
+      "components": ["gallery", "image-reveal", "testimonials", "accordion", "enquiry-bar"],
+      "motionIdeas": "Product showcases, Flip-based filtering, tactile hover states.",
+      "priorities": ["Products", "Price clarity", "Shipping and returns", "Trust"],
+      "avoid": ["AI-generated product photos", "Hidden prices"]
+    }
+  ],
+  "default": {
+    "id": "general", "name": "Local business",
+    "level": 2, "maxLevel": 3,
+    "tone": "Clear, warm, confident and specific to the business.",
+    "type": "One characterful headline face, one readable body face.",
+    "photography": "Real people, place and work. Contextually relevant, never generic stock.",
+    "components": ["image-reveal", "testimonials", "accordion", "enquiry-bar", "quote-form"],
+    "motionIdeas": "A few purposeful reveals and microinteractions.",
+    "priorities": ["What they do and for whom", "Proof", "Easy contact"],
+    "avoid": ["Generic templates", "Invented testimonials or numbers"]
+  }
+}

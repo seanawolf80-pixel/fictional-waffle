@@ -1,0 +1,10 @@
+/* <figure data-kit="before-after"> with two <img> (before first, after second) and a range input. */
+.kit-ba { position: relative; overflow: hidden; border-radius: var(--kit-radius); aspect-ratio: var(--kit-ba-ratio, 4 / 3); margin: 0; touch-action: pan-y; }
+.kit-ba img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.kit-ba .kit-ba-after { clip-path: inset(0 0 0 var(--pos, 50%)); }
+.kit-ba .kit-ba-line { position: absolute; top: 0; bottom: 0; left: var(--pos, 50%); width: 2px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .15); pointer-events: none; }
+.kit-ba .kit-ba-line::after { content: ""; position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; translate: -50% -50%; border-radius: 50%; background: #fff; box-shadow: 0 4px 18px rgb(0 0 0 / .2); }
+.kit-ba input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
+.kit-ba input[type=range]:focus-visible + .kit-ba-line::after { outline: 3px solid var(--kit-accent); outline-offset: 3px; }
+.kit-ba .kit-ba-label { position: absolute; bottom: 12px; padding: 4px 10px; border-radius: 99px; background: rgb(0 0 0 / .55); color: #fff; font-size: var(--kit-step--1); }
+.kit-ba .kit-ba-label.before { left: 12px; } .kit-ba .kit-ba-label.after { right: 12px; }

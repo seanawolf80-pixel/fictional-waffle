@@ -1,0 +1,8 @@
+/* <section data-kit="carousel" aria-label="Testimonials"><div class="kit-track"> slides... </div></section> */
+.kit-car { position: relative; }
+.kit-car .kit-track { display: grid; grid-auto-flow: column; grid-auto-columns: var(--kit-slide, min(85%, 420px)); gap: var(--kit-space-m); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; overscroll-behavior-x: contain; }
+.kit-car .kit-track::-webkit-scrollbar { display: none; }
+.kit-car .kit-track > * { scroll-snap-align: start; }
+.kit-car .kit-car-nav { display: flex; gap: 8px; justify-content: flex-end; margin-top: var(--kit-space-s); }
+.kit-car .kit-car-nav button { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--kit-line); background: transparent; color: inherit; cursor: pointer; font-size: 20px; transition: background var(--kit-dur-micro), opacity var(--kit-dur-micro); }
+.kit-car .kit-car-nav button:disabled { opacity: .35; cursor: default; }

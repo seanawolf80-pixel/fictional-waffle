@@ -1,0 +1,10 @@
+/* <section data-kit="sticky-story"><div class="kit-ss-media"><img data-for="1">...</div><div class="kit-ss-steps"><article data-step="1">...</article>...</div></section> */
+.kit-ss { display: grid; gap: var(--kit-space-l); }
+@media (min-width: 900px) {
+  .kit-ss { grid-template-columns: 1fr 1fr; align-items: start; }
+  .kit-ss .kit-ss-media { position: sticky; top: 12vh; aspect-ratio: 4 / 5; border-radius: var(--kit-radius); overflow: hidden; }
+  .kit-ss .kit-ss-media > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--kit-dur-reveal) var(--kit-ease-out); }
+  .kit-ss .kit-ss-media > .is-active { opacity: 1; }
+  .kit-ss .kit-ss-steps > * { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; }
+}
+@media (max-width: 899px) { .kit-ss .kit-ss-media { display: none; } .kit-ss .kit-ss-steps img { display: block; } }

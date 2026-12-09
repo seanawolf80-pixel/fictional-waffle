@@ -1,0 +1,69 @@
+{
+  "_about": "Technology and dependency registry. Versions are pinned. app/tools/add-library.js installs from the public npm registry and copies only the listed browser files into a site's vendor folder, and records the licence. Update a version here after checking its changelog and licence.",
+  "libraries": {
+    "gsap": {
+      "package": "gsap", "version": "3.15.1", "docs": "https://gsap.com/docs/v3/",
+      "licence": "GSAP Standard 'no charge' licence (https://gsap.com/standard-license). Free for commercial websites, all plugins included. Not for building a competing visual no-code animation builder.",
+      "levels": [2, 3, 4],
+      "useFor": "Coordinated timelines, staggered and masked reveals, scroll storytelling, pinned sections, parallax, text reveals, SVG drawing and morphing.",
+      "files": ["dist/gsap.min.js"],
+      "plugins": {
+        "ScrollTrigger": "dist/ScrollTrigger.min.js", "ScrollSmoother": "dist/ScrollSmoother.min.js", "SplitText": "dist/SplitText.min.js",
+        "MorphSVG": "dist/MorphSVGPlugin.min.js", "DrawSVG": "dist/DrawSVGPlugin.min.js", "MotionPath": "dist/MotionPathPlugin.min.js",
+        "Flip": "dist/Flip.min.js", "Draggable": "dist/Draggable.min.js", "Observer": "dist/Observer.min.js",
+        "ScrambleText": "dist/ScrambleTextPlugin.min.js", "CustomEase": "dist/CustomEase.min.js", "ScrollTo": "dist/ScrollToPlugin.min.js"
+      },
+      "global": "gsap",
+      "note": "Load gsap.min.js first, then only the plugins this site uses (with defer), then gsap.registerPlugin(...). Never combine ScrollSmoother with Lenis."
+    },
+    "lenis": {
+      "package": "lenis", "version": "1.3.30", "docs": "https://github.com/darkroomengineering/lenis", "licence": "MIT",
+      "levels": [3, 4],
+      "useFor": "Smooth scrolling on cinematic sites. With ScrollTrigger: lenis.on('scroll', ScrollTrigger.update); gsap.ticker.add(t => lenis.raf(t * 1000)); gsap.ticker.lagSmoothing(0). Off for reduced motion. Anchor links and keyboard scrolling must keep working.",
+      "files": ["dist/lenis.min.js", "dist/lenis.css"], "global": "Lenis"
+    },
+    "motion": {
+      "package": "motion", "version": "15.0.2", "docs": "https://motion.dev/", "licence": "MIT",
+      "levels": [1, 2, 3],
+      "useFor": "Spring microinteractions, menus, modals, cards and layout animation on plain HTML via the global Motion.animate. Never animate the same element or property with Motion and GSAP.",
+      "files": ["dist/motion.js"], "global": "Motion"
+    },
+    "three": {
+      "package": "three", "version": "0.187.0", "docs": "https://threejs.org/docs/", "licence": "MIT",
+      "levels": [4],
+      "useFor": "Interactive 3D product or environment demos when commercially justified. Import as an ES module only on the page that needs it, after the page is interactive. Always provide a still image or video fallback and skip it on low-power devices and for reduced motion.",
+      "files": ["build/three.module.js", "build/three.core.js"], "module": true
+    },
+    "lottie": {
+      "package": "lottie-web", "version": "5.13.0", "docs": "https://github.com/airbnb/lottie-web", "licence": "MIT",
+      "levels": [1, 2, 3, 4],
+      "useFor": "Lightweight vector animations for service illustrations and icons. Only original or properly licensed animation files.",
+      "files": ["build/player/lottie_light.min.js"], "global": "lottie"
+    },
+    "embla": {
+      "package": "embla-carousel", "version": "8.6.0", "docs": "https://www.embla-carousel.com/", "licence": "MIT",
+      "levels": [2, 3, 4],
+      "useFor": "Galleries, testimonials and product carousels that need drag, loop or autoplay. For a simple swipe row, the kit's native scroll-snap carousel is lighter.",
+      "files": ["embla-carousel.umd.js"], "global": "EmblaCarousel"
+    },
+    "lucide": {
+      "package": "lucide-static", "version": "1.89.0", "docs": "https://lucide.dev/", "licence": "ISC",
+      "levels": [1, 2, 3, 4],
+      "useFor": "Consistent SVG icons. Copy only the icons used (add-library.js lucide --icons phone,mail,...) and inline them. Avoid icon-card grids and heavy icon use.",
+      "iconsDir": "icons"
+    },
+    "axe-core": {
+      "package": "axe-core", "version": "4.14.1", "docs": "https://github.com/dequelabs/axe-core", "licence": "MPL-2.0",
+      "qaOnly": true, "useFor": "Automated accessibility testing in the QA tool. Never shipped in a client site."
+    },
+    "playwright-core": {
+      "package": "playwright-core", "version": "1.65.2", "docs": "https://playwright.dev/", "licence": "Apache-2.0",
+      "qaOnly": true, "useFor": "Drives the installed Chrome for the QA tool. Never shipped in a client site."
+    },
+    "lighthouse": {
+      "package": "lighthouse", "version": "13.7.0", "docs": "https://developer.chrome.com/docs/lighthouse/", "licence": "Apache-2.0",
+      "qaOnly": true, "useFor": "Performance, accessibility, best-practice and SEO scores in the QA tool (run with npx). Never shipped in a client site."
+    }
+  },
+  "native": ["CSS transitions and keyframes", "CSS Grid and Flexbox", "Container queries", "clamp() fluid type", "clip-path masks", "SVG stroke animation", "Web Animations API", "IntersectionObserver", "View Transitions API (progressive enhancement)", "loading=lazy and fetchpriority", "scroll-snap", "details/summary", "AVIF/WebP with picture and srcset"]
+}

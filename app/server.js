@@ -17,6 +17,11 @@ const siteSkip = rel => /^(\.|screenshots\/|node_modules\/)/.test(rel) || /(^|\/
 const MAKE_PHOTO = path.join(__dirname, 'tools', 'make-photo.js');
 const FETCH_SITE = path.join(__dirname, 'tools', 'fetch-site.js');
 const SEO_CHECK = path.join(__dirname, 'tools', 'seo-check.js');
+const ADD_LIBRARY = path.join(__dirname, 'tools', 'add-library.js');
+const ADD_COMPONENT = path.join(__dirname, 'tools', 'add-component.js');
+const QA = path.join(__dirname, 'tools', 'qa.js');
+const KIT_README = path.join(__dirname, 'kit', 'components', 'README.md');
+const designEngine = require('./lib/design-engine');
 
 const ROOT = path.resolve(__dirname, '..');
 const KIT = ROOT; // .claude/skills and .claude/agents live here
@@ -157,6 +162,9 @@ function projectView(slug) {
     previewUrl: p.previewPort ? `http://localhost:${p.previewPort}/` : null,
     stages: { ...Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.title])), import: 'Bring the site in' },
     shots: listShots(dir),
+    designPlan: designEngine.plan(p.brief), industries: designEngine.INDUSTRY_CHOICES(),
+    qa: (() => { try { const q = JSON.parse(fs.readFileSync(path.join(dir, 'qa-report.json'), 'utf8')); return { checkedAt: q.checkedAt, errors: q.errors, warnings: q.warnings, lighthouse: q.lighthouse, issues: q.issues.slice(0, 60) }; } catch { return null; } })(),
+    qaRunning: qaRunning.has(slug),
     auditMd: readText(path.join(dir, 'AUDIT.md')), changesMd: readText(path.join(dir, 'CHANGES.md')),
     pipeline: pipelineFor(p.brief, photos.length > 0, p.mode),
     photoKey: settings.publicView().hasKey,
@@ -168,6 +176,7 @@ function projectView(slug) {
 // ---------- previews (one small web server per site, so links work like on Netlify) ----------
 const previews = new Map();
 const publishing = new Set();
+const qaRunning = new Set();
 function ensurePreview(p) {
   if (previews.has(p.slug)) return Promise.resolve(previews.get(p.slug).port);
   const root = path.join(projDir(p.slug), 'site');
@@ -243,7 +252,11 @@ function runOnce(slug, stageKey, extra) {
     const guideCopy = path.join(projDir(slug), '.app', 'photo-guide.md');
     fs.mkdirSync(path.dirname(guideCopy), { recursive: true });
     fs.copyFileSync(path.join(__dirname, 'lib', 'photo-guide.md'), guideCopy);
-    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE, seoCheck: SEO_CHECK, live: p.netlify && p.netlify.url ? (p.netlify.domain ? `https://${p.netlify.domain}` : p.netlify.url) : '' };
+    // The studio standard and this site's design plan are refreshed before every step, so edits in Settings and the brief apply.
+    fs.writeFileSync(path.join(projDir(slug), 'STUDIO-STANDARD.md'), settings.studioStandard());
+    designEngine.writePlan(projDir(slug), p.brief, ROOT);
+    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE, seoCheck: SEO_CHECK,
+      addLibrary: ADD_LIBRARY, addComponent: ADD_COMPONENT, qa: QA, kitReadme: KIT_README, live: p.netlify && p.netlify.url ? (p.netlify.domain ? `https://${p.netlify.domain}` : p.netlify.url) : '' };
     const has = { brand: fs.existsSync(path.join(projDir(slug), 'BRAND.md')), current: fs.existsSync(path.join(projDir(slug), 'CURRENT-SITE.md')), shop: needsShop(p.brief), improve: p.mode === 'improve' };
     const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx) + contextRules(stageKey, has);
     if (!claudeBin) claudeBin = await findClaude();
@@ -463,7 +476,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.imageModel === 'string' && /^[a-z0-9.\-]{3,60}$/.test(b.imageModel)) next.imageModel = b.imageModel;
         settings.write(next);
       }
-      return send(res, 200, settings.publicView());
+      return send(res, 200, { ...settings.publicView(), industries: designEngine.INDUSTRY_CHOICES() });
     }
 
     if (parts[1] === 'projects' && parts.length === 2) {
@@ -489,6 +502,11 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(path.join(projDir(p.slug), 'CLAUDE.md'), `# ${p.brief.name}\n\nThis folder holds a website the owner already made and published, brought in to be improved with the $10K Website Kit process.\n- The website files are in the site folder. Keep it working as plain files that can be uploaded as-is.\n- DIRECTION.md describes the site's existing design system and PRODUCT.md says who it's for. Improve the site; don't replace it.\n- Never rename, move or delete pages: the site is live and links point at them.\n- Only work inside this folder.\n`);
       startImport(p.slug, { from, value });
       return send(res, 200, { slug: p.slug });
+    }
+
+    if (parts[1] === 'standard') {
+      if (req.method === 'PUT') { const { text } = await readJson(req); settings.setStudioStandard(typeof text === 'string' ? text : ''); }
+      return send(res, 200, { text: settings.studioStandard(), custom: settings.hasCustomStandard() });
     }
 
     if (parts[1] === 'netlify-sites' && req.method === 'GET') {
@@ -647,6 +665,20 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(path.join(projDir(slug), 'handover', folder + '.zip'), zip);
       res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${folder}.zip"`, 'Content-Length': zip.length });
       return res.end(zip);
+    }
+
+    if (action === 'qa' && req.method === 'POST') {
+      if (jobs.has(slug)) return send(res, 409, { error: 'Wait until Claude has finished the current step.' });
+      if (!fs.existsSync(path.join(projDir(slug), 'site', 'index.html'))) return send(res, 400, { error: 'Build the site first.' });
+      if (qaRunning.has(slug)) return send(res, 409, { error: 'The quality check is already running.' });
+      const port = await ensurePreview(readProject(slug)); qaRunning.add(slug);
+      emit(slug, { kind: 'info', text: 'Quality check started: every page at desktop, tablet and phone size, reduced motion, keyboard, accessibility and Lighthouse. This takes a few minutes.' });
+      execFile(process.execPath, [QA, '--url', `http://localhost:${port}/`, '--site', 'site', '--lighthouse'], { cwd: projDir(slug), windowsHide: true, maxBuffer: 20 * 1024 * 1024, timeout: 15 * 60 * 1000 }, (err, out, errOut) => {
+        qaRunning.delete(slug);
+        const last = String(out || '').trim().split('\n').slice(-2).join(' ');
+        emit(slug, err ? { kind: 'error', text: `The quality check could not run: ${String(errOut || err.message).trim().slice(0, 300)}` } : { kind: 'done', text: `Quality check: ${last}` });
+      });
+      return send(res, 200, { started: true });
     }
 
     if (action === 'seocheck' && req.method === 'POST') {

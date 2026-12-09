@@ -38,5 +38,15 @@ function publicView() {
     hasFirecrawl: !!fc, firecrawlHint: fc ? '…' + fc.slice(-4) : '',
     hasNetlify: !!netlifyToken(), netlifyHint: netlifyToken() ? '…' + netlifyToken().slice(-4) : '', file: FILE };
 }
+const STANDARD_FILE = path.join(DIR, 'studio-standard.md');
+const DEFAULT_STANDARD = path.join(__dirname, '..', 'kit', 'STUDIO-STANDARD.md');
+function hasCustomStandard() { return fs.existsSync(STANDARD_FILE); }
+function studioStandard() { try { return fs.readFileSync(hasCustomStandard() ? STANDARD_FILE : DEFAULT_STANDARD, 'utf8'); } catch { return ''; } }
+// Saving an empty text goes back to the standard that ships with the app.
+function setStudioStandard(text) {
+  fs.mkdirSync(DIR, { recursive: true });
+  if (!String(text).trim()) { try { fs.rmSync(STANDARD_FILE); } catch {} return; }
+  fs.writeFileSync(STANDARD_FILE, String(text).slice(0, 200000));
+}
 function netlifyToken() { return read().netlifyToken || process.env.NETLIFY_AUTH_TOKEN || ''; }
-module.exports = { read, write, publicView, cleanDefaults, netlifyToken, FILE, DEFAULT_IMAGE_MODEL };
+module.exports = { read, write, publicView, cleanDefaults, netlifyToken, studioStandard, setStudioStandard, hasCustomStandard, FILE, DEFAULT_IMAGE_MODEL };

@@ -1,0 +1,8 @@
+/* Mobile enquiry bar: <nav data-kit="enquiry-bar" aria-label="Quick contact"><a href="tel:...">Call</a><a href="#quote">Get a quote</a></nav> */
+.kit-eb { position: fixed; z-index: 50; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 8px; padding: 8px; border-radius: 99px; background: var(--kit-ink); box-shadow: 0 10px 30px rgb(0 0 0 / .25); transition: translate var(--kit-dur-ui) var(--kit-ease-out), opacity var(--kit-dur-ui) var(--kit-ease-out); }
+.kit-eb a { flex: 1; display: grid; place-items: center; min-height: 48px; border-radius: 99px; color: var(--kit-paper); text-decoration: none; font-weight: 600; }
+.kit-eb a:last-child { background: var(--kit-accent); color: var(--kit-on-accent); }
+.kit-eb.is-hidden { translate: 0 140%; opacity: 0; visibility: hidden; transition: translate var(--kit-dur-ui) var(--kit-ease-out), opacity var(--kit-dur-ui) var(--kit-ease-out), visibility 0s linear var(--kit-dur-ui); }
+@media (min-width: 900px) { .kit-eb { display: none; } }
+body:has(.kit-eb) { padding-bottom: 84px; }
+@media (min-width: 900px) { body:has(.kit-eb) { padding-bottom: 0; } }

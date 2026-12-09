@@ -1,0 +1,7 @@
+/* <div data-kit="accordion"> containing <details><summary>Question</summary><div>Answer</div></details> */
+.kit-acc details { border-bottom: 1px solid var(--kit-line); }
+.kit-acc summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: var(--kit-space-s) 0; min-height: 44px; font-weight: 600; }
+.kit-acc summary::-webkit-details-marker { display: none; }
+.kit-acc summary::after { content: ""; flex: none; width: 12px; height: 12px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; rotate: 45deg; translate: 0 -3px; transition: rotate var(--kit-dur-ui) var(--kit-ease-out); }
+.kit-acc details[open] summary::after { rotate: 225deg; translate: 0 3px; }
+.kit-acc details > :not(summary) { padding-bottom: var(--kit-space-s); color: var(--kit-muted); }

@@ -93,13 +93,19 @@ Tell me in plain words what you found, and which important things the guide does
   },
   directions: {
     title: 'Design directions',
-    prompt: (b) => `Use the design-taste-frontend skill. Before writing any code, read this brief and give me 3 distinct design directions for the site. For each: a name, the mood in one sentence, font pairing, color palette with hex codes, layout style, and motion level. Then recommend one and say why.
+    prompt: (b) => `First, do the research in section 03 of STUDIO-STANDARD.md. Read DESIGN-PLAN.md (the industry strategy and animation level the app picked for this business).
+- Use WebSearch to find 3 real competitors of this business (same service, same area where known) and look at their sites with WebFetch. Note what they do well and badly.
+- Work out the primary conversion objective, how customers decide, and their worries or barriers before they enquire.
+- Look at 4-6 premium references for ideas, inside and outside the industry: awwwards.com, godly.website, land-book.com, siteinspire.com and gsap.com/showcase, plus apple.com, linear.app and stripe.com for principles. Take patterns and ideas only: never copy code, written content, images, branding or a whole design.
+- Write RESEARCH.md: competitors and the gap this site can win, the conversion objective, each customer worry and how the site will answer it, each reference with the specific pattern worth using, and where motion would genuinely help understanding.
+
+Then use the design-taste-frontend skill. Before writing any code, read this brief and give me 3 distinct design directions for the site. For each: a name, the mood in one sentence, font pairing, color palette with hex codes, layout style, motion level, the animation level (1-4, normally the one in DESIGN-PLAN.md; say why if you change it) and one signature moment that makes it memorable and helps conversion. Then recommend one and say why.
 
 ${briefBlock(b)}
 
 Taste dials I'd like as a starting point: ${dials(b)}.
 
-Also write the 3 directions to a file called directions.json in this folder, as a JSON array. Each item: {"name": string, "mood": string, "fonts": string, "palette": [{"name": string, "hex": "#rrggbb"}], "layout": string, "motion": string, "recommended": boolean, "why": string}. Only one item has "recommended": true, and its "why" says why you recommend it.
+Also write the 3 directions to a file called directions.json in this folder, as a JSON array. Each item: {"name": string, "mood": string, "fonts": string, "palette": [{"name": string, "hex": "#rrggbb"}], "layout": string, "motion": string, "level": number, "signature": string, "recommended": boolean, "why": string}. Only one item has "recommended": true, and its "why" says why you recommend it.
 
 Don't build anything yet. I will pick a direction next.`,
   },
@@ -120,7 +126,15 @@ Tech: plain HTML, CSS and JavaScript, no build step, so the site folder can be u
 Contact form: make it work on Netlify Forms (add the data-netlify="true" attribute and a hidden form-name field) and add a thank-you page.
 Copy: write real, specific copy for my business, no lorem ipsum, no buzzwords.
 Images: use clearly labeled placeholder boxes with the exact size I should replace them with. Give every photo spot a file name and mark it the same way everywhere, so the photo steps can find them all: the element has data-photo="images/NAME.jpg" (a short clear name, like hero.jpg or team-sarah.jpg), data-size="WIDTHxHEIGHT" in pixels, and a visible label with the name and size. When a real photo goes in later, it replaces the box with an <img> that keeps the data-photo attribute.
-Motion: subtle and fast, matching the motion dial (${b.motion || 4} out of 10). Ease-out on anything entering, nothing over 300ms, respect reduced-motion settings.
+Motion: follow the animation level in DESIGN-PLAN.md and the motion rules in STUDIO-STANDARD.md (microinteractions 120-250ms, interface transitions 200-400ms, content reveals 400-800ms; motion dial ${b.motion || 4} out of 10). Every animation needs a purpose. Respect reduced-motion settings.
+
+Toolkit (use it, don't reinvent it):
+- Components: the Smoo kit has working, accessible components (before-after, quote-form, accordion, enquiry-bar, carousel, testimonials, gallery, image-reveal, split-headline, sticky-story, service-selector, stat-counter, and reveal). Read ${ctx.kitReadme}, then copy the ones this site needs: node "${ctx.addComponent}" --site site NAME NAME ... Set the --kit-* tokens to the brand and restyle them so they belong to this design; never ship the default look.
+- Libraries: add an approved library only when it does a job native CSS/JS can't do as well: node "${ctx.addLibrary}" --site site gsap --plugins ScrollTrigger,SplitText (run it with --list to see every library, its licence and docs). Check the official docs with WebFetch for anything you're unsure of. Load only the plugins you use. Files go in site/vendor and are recorded in site/THIRD-PARTY.md automatically. If a library can't be installed, say so and use native CSS/JS instead; never claim it's in when it isn't.
+- Never make visitors wait for an animation before they can read, call or book. Everything must work without JavaScript and with reduced motion.
+- Performance: aim for LCP 2.5s or less, CLS 0.1 or less, INP 200ms or less. Hero image with width, height and fetchpriority="high"; everything else lazy-loaded; WebP or AVIF. At most 2 font families, woff2, font-display: swap, preload the main one. Load heavy libraries (three, lottie) only on the pages that use them, after the page is interactive. Animate transform and opacity.
+- Accessibility: WCAG 2.2 AA. Semantic HTML, a skip link, visible focus states, good contrast, keyboard access, labelled fields.
+- Conversion: one clear primary action per section, tap-to-call on phones (the enquiry-bar component), short forms, real trust signals only.
 
 Business details to use in the copy and footer:
 ${details(b)}
@@ -143,7 +157,14 @@ ${PREVIEW_NOTE(ctx.previewUrl)} At the end, give me a short plain-English summar
   },
   motion: {
     title: 'Motion pass (Emil\'s skills)',
-    prompt: (b, extra, ctx) => `The motion dial for this site is ${b.motion || 4} out of 10 (1 = almost still, 10 = lots of movement); keep the overall amount of motion at that level. Use the improve-animations skill to audit every animation on the site and give me a prioritized list of fixes. Then apply them. After that, use review-animations to check the result strictly against Emil's rules and fix anything that fails.
+    prompt: (b, extra, ctx) => `Follow the motion rules in STUDIO-STANDARD.md and the animation level in DESIGN-PLAN.md. The motion dial for this site is ${b.motion || 4} out of 10 (1 = almost still, 10 = lots of movement); keep the overall amount of motion at that level.
+- Every animation must have one of the standard's purposes (direct attention, explain, hierarchy, interaction, storytelling, feedback, identity). Remove the ones that don't, especially repeated fade-ins on every section.
+- One consistent motion language: the same timings and easings everywhere (use the --kit-dur-* tokens or one shared JS config).
+- GSAP and Motion must never animate the same element or property. At most one smooth-scroll system, off for reduced motion, and anchor links and keyboard scrolling must still work.
+- Nothing may delay reading, calling or booking.
+Use the improve-animations skill to audit every animation on the site and give me a prioritized list of fixes. Then apply them. After that, use review-animations to check the result strictly against Emil's rules and fix anything that fails.
+
+When you're done, remove any library the site no longer uses: node "${ctx.addLibrary}" --site site --remove-unused
 
 ${PREVIEW_NOTE(ctx.previewUrl)} ${COMMIT}`,
   },
@@ -151,7 +172,11 @@ ${PREVIEW_NOTE(ctx.previewUrl)} ${COMMIT}`,
     title: 'Playwright test loop',
     prompt: (b, extra, ctx) => `${PREVIEW_NOTE(ctx.previewUrl)}
 
-Use Playwright to test the whole site like a picky first-time visitor. Repeat this loop until everything passes:
+Start with the app's automated quality check. It tests every page at desktop, tablet and phone size, with reduced motion and by keyboard, runs axe-core accessibility checks (WCAG 2.2 AA) and Lighthouse:
+   node "${ctx.qa}" --url ${ctx.previewUrl} --site site --lighthouse
+Read QA-REPORT.md, fix every problem, then run it again. Repeat until it reports 0 problems (fix warnings too where it makes sense). Aim for Lighthouse 90+ in all four scores. Report the real measured numbers from the last run; never estimate or round up. If the check can't run on this computer, say exactly why and carry on with the steps below.
+
+Then use Playwright to test the whole site like a picky first-time visitor. Repeat this loop until everything passes:
 1. Open every page at 1440px wide, then at 375px wide (phone).
 2. Take a screenshot of each page at both sizes and look at it carefully.
 3. Click every link and button. Fill in the contact form with test data and check it reaches the thank-you page. (The form only really sends on Netlify, so locally just check the form is wired up correctly and the thank-you page works.)
@@ -416,8 +441,13 @@ function contextRules(stage, has) {
   if (has.current) out += currentRules(stage, has.brand);
   if (has.shop) out += shopRules(stage);
   if (has.improve) out += improveRules(stage);
+  if (STUDIO_STAGES.includes(stage)) out += `
+
+SMOO STUDIO STANDARD: follow STUDIO-STANDARD.md (the studio's design, motion and conversion standard) and DESIGN-PLAN.md (this site's industry strategy, animation level, suggested libraries and components) in this step.${has.brand ? ' BRAND.md still wins on logo, colours, fonts and tone.' : ''} Never invent testimonials, qualifications, statistics, accreditations or results.`;
   return out;
 }
+
+const STUDIO_STAGES = ['directions', 'pick', 'build', 'review', 'motion', 'test', 'shop', 'understand', 'compare', 'feedback', 'final', 'custom'];
 
 function improveRules(stage) {
   if (['understand', 'compare'].includes(stage)) return '';

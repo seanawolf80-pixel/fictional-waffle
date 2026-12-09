@@ -25,6 +25,8 @@ const FIELDS = [
   { key: 'domain', label: 'Website address', hint: 'if you already have one', need: 'optional', ph: 'smilestreetdental.com' },
   { key: 'extra', label: 'Anything else Claude should know', hint: 'services, prices, story, awards, what makes you different', need: 'optional', area: true, ph: 'We offer evening appointments and a kids’ play corner…' },
 ];
+let INDUSTRIES = [{ id: 'auto', name: 'Work it out from the brief' }];
+const LEVELS = [['auto', 'Let the design engine choose (recommended)'], ['1', '1 · Refined professional: calm, native CSS'], ['2', '2 · Premium commercial: GSAP moments, galleries'], ['3', '3 · Cinematic editorial: scroll storytelling, text reveals'], ['4', '4 · Immersive flagship: 3D/WebGL when it earns its place']];
 const DIALS = [
   { key: 'variance', label: 'Design boldness', hint: 'how experimental the layout is', def: 8 },
   { key: 'motion', label: 'Motion', hint: 'how much things move', def: 4 },
@@ -44,6 +46,12 @@ function briefForm(b = {}, prefilled = {}) {
   <h3 style="margin-top:22px">Taste dials <span class="muted small">(1 to 10, the guide suggests 8 / 4 / 3 for bold but calm)</span></h3>
   ${DIALS.map(d => `<div class="dial"><span>${esc(d.label)} <span class="muted small">${esc(d.hint)}</span></span>
      <input type="range" min="1" max="10" data-k="${d.key}" value="${esc(b[d.key] || d.def)}" oninput="this.nextElementSibling.textContent=this.value"><b>${esc(b[d.key] || d.def)}</b></div>`).join('')}
+ <div class="grid2" style="margin-top:14px">
+    <div><label for="f-industry">Industry <span class="hint">(sets the design strategy)</span></label>
+      <select id="f-industry" data-k="industry">${INDUSTRIES.map(i => `<option value="${esc(i.id)}" ${(b.industry || 'auto') === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></div>
+    <div><label for="f-animLevel">Animation level</label>
+      <select id="f-animLevel" data-k="animLevel">${LEVELS.map(([v, t]) => `<option value="${v}" ${String(b.animLevel || 'auto') === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+  </div>
   <label class="tick"><input type="checkbox" data-k="genPhotos" ${b.genPhotos === false ? '' : 'checked'}>
     Generate photos if none are supplied <span class="hint">(Claude writes photo prompts that match the business and your chosen look)</span></label>
   <div class="row small" style="margin:6px 0 0 28px;gap:18px">
@@ -118,7 +126,7 @@ async function home() {
 }
 
 async function newSite() {
-  const d = (await api('/settings')).defaults;
+  const st = await api('/settings'); const d = st.defaults; if (st.industries) INDUSTRIES = st.industries;
   $app.innerHTML = `
     <h1>New website</h1>
     <p class="muted">The more specific you are, the less generic the site. "Build me a website" gets you a template; a full brief gets you an agency site.</p>
@@ -219,7 +227,7 @@ function shotsCard(p) {
 
 // ---------- settings ----------
 async function settingsPage() {
-  const s = await api('/settings');
+  const [s, std] = await Promise.all([api('/settings'), api('/standard')]);
   $app.innerHTML = `
     <h1>Settings</h1>
     <div class="card"><h2>Photo generator (Google Nano Banana)</h2>
@@ -251,6 +259,11 @@ async function settingsPage() {
       <select id="dhost" data-d="host">${s.hosts.map(h => `<option ${h === s.defaults.host ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select>
       </div>
       <div class="row" style="margin-top:14px"><button class="btn" id="savedefs">Save starting settings</button><span id="msgdefs" class="muted small"></span></div>
+    </div>
+    <div class="card"><h2>Studio standard</h2>
+      <p>The Smoo Studio standard every website follows: design principles, research, approved motion tools, motion rules and industry direction. Claude reads it at every design, build, motion and test step. Paste your full standard here to replace it.</p>
+      <textarea id="std" style="min-height:260px;font-family:ui-monospace,Menlo,monospace;font-size:13px">${esc(std.text)}</textarea>
+      <div class="row" style="margin-top:10px"><button class="btn" id="savestd">Save standard</button>${std.custom ? '<button class="btn ghost" id="resetstd">Go back to the built-in standard</button>' : '<span class="tag">built-in</span>'}<span id="msgstd" class="muted small"></span></div>
     </div>
     <div class="card"><h2>Publishing (Netlify)</h2>
       <p>Lets the <b>Publish to Netlify</b> button put a website online in one click, with the contact form switched on. Netlify's free plan is plenty for small business sites.</p>
@@ -284,6 +297,8 @@ async function settingsPage() {
     const k = document.getElementById('fckey').value.trim(); if (!k) return;
     await api('/settings', { method: 'PUT', body: { firecrawlApiKey: k } }); settingsPage().then(() => { document.getElementById('msgfc').textContent = 'Saved.'; });
   };
+  document.getElementById('savestd').onclick = async () => { await api('/standard', { method: 'PUT', body: { text: document.getElementById('std').value } }); settingsPage().then(() => { document.getElementById('msgstd').textContent = 'Saved. Every step uses it from now on.'; }); };
+  const rstd = document.getElementById('resetstd'); if (rstd) rstd.onclick = async () => { await api('/standard', { method: 'PUT', body: { text: '' } }); settingsPage(); };
   document.getElementById('savenl').onclick = async () => {
     const k = document.getElementById('nlkey').value.trim(); if (!k) return;
     await api('/settings', { method: 'PUT', body: { netlifyToken: k } }); settingsPage().then(() => { document.getElementById('msgnl').textContent = 'Saved.'; });
@@ -369,7 +384,29 @@ function stepRow(p, key) {
     <button class="btn small ${done ? 'ghost' : ''}" data-run="${key}" ${p.running || blocked ? 'disabled' : ''}>${done ? 'Run again' : 'Run'}</button></div>`;
 }
 
+function planCard(p) {
+  const d = p.designPlan; if (!d) return '';
+  return `<details class="card" id="planCard"><summary><b>Design plan</b> <span class="tag">${esc(d.industry.name)}</span> <span class="tag run">Level ${d.level} · ${esc(d.levelName)}</span></summary>
+    <p class="small muted">The design engine reads the brief and picks the strategy, animation level, libraries and components. Claude follows it with the Smoo Studio standard. Change the industry or level in the brief.</p>
+    <p class="small"><b>Why this level:</b> ${esc(d.why)}.<br><b>Tone:</b> ${esc(d.tone)}<br><b>Photography:</b> ${esc(d.photography)}<br><b>Motion ideas:</b> ${esc(d.motionIdeas)}<br><b>Prioritise:</b> ${esc(d.priorities.join(', '))}<br><b>Avoid:</b> ${esc(d.avoid.join(', '))}</p>
+    <p class="small"><b>Libraries it may add</b> (only when they help): ${d.libraries.map(l => `${esc(l.id)}${l.plugins.length ? ` (${esc(l.plugins.join(', '))})` : ''}`).join(', ')}<br><b>Suggested components:</b> ${esc(d.components.join(', '))}</p>
+  </details>`;
+}
+
+function qaCard(p) {
+  const q = p.qa, lh = q && q.lighthouse;
+  const score = (n, label) => `<span class="tag ${n >= 90 ? 'ok' : n >= 50 ? 'run' : 'err'}">${label} ${n}</span>`;
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Quality check</h2>${q ? `<span class="tag ${q.errors ? 'err' : 'ok'}" style="font-size:14px">${q.errors ? `${q.errors} problem${q.errors === 1 ? '' : 's'}` : 'All clear'}</span>` : ''}</div>
+    <p class="muted small">Every page at desktop, tablet and phone size, with reduced motion and by keyboard: errors, missing files, broken links, sideways scrolling, stuck animations, accessibility (axe, WCAG 2.2 AA) and Lighthouse. The test step runs it and fixes what it finds; this button just checks.</p>
+    <div class="row"><button class="btn small ghost" id="qaRun" ${p.qaRunning || p.running || !p.hasSite ? 'disabled' : ''}>${p.qaRunning ? 'Checking… (a few minutes)' : 'Run quality check'}</button>
+      ${q ? `<span class="small muted">Last checked ${esc(new Date(q.checkedAt).toLocaleString())}</span>` : ''}</div>
+    ${lh && !lh.error ? `<div class="row" style="margin-top:10px">${score(lh.performance, 'Performance')}${score(lh.accessibility, 'Accessibility')}${score(lh.bestPractices, 'Best practices')}${score(lh.seo, 'SEO')}</div><p class="small muted">LCP ${esc(lh.lcp || '-')} · CLS ${esc(lh.cls || '-')} · TBT ${esc(lh.tbt || '-')} (measured on this computer)</p>` : lh && lh.error ? `<p class="small muted">${esc(lh.error)}</p>` : ''}
+    ${q && q.issues.length ? `<details style="margin-top:8px"><summary class="small">What it found (${q.errors + q.warnings})</summary>${q.issues.map(i => `<div class="small">• <b>${esc(i.page)}</b> <span class="muted">${esc(i.viewport)}</span> ${esc(i.kind)}: ${esc(i.text)}${i.severity === 'warning' ? ' <span class="muted">(warning)</span>' : ''}</div>`).join('')}</details>` : ''}
+  </div>`;
+}
+
 function render(p) {
+  if (p.industries) INDUSTRIES = p.industries;
   const busy = !!p.running;
   const miss = missingOf(p.brief);
   const dirs = Array.isArray(p.directions) ? p.directions : null;
@@ -388,6 +425,8 @@ function render(p) {
         <div id="brief">${briefForm(p.brief, p.prefilled || {})}</div>
         <div class="row" style="margin-top:14px"><button class="btn small" id="saveBrief">Save brief</button><span class="muted small" id="saved"></span></div>
       </details>
+
+      ${planCard(p)}
 
       <div class="card"><h2>Brand guide and current website <span class="muted small">(optional)</span></h2>
         <p class="muted small">Claude reads these first. A brand guide becomes fixed rules (logo, colours, fonts, tone, photo style). The current website gives real facts: services, prices, contact details, testimonials and photos.</p>
@@ -411,7 +450,7 @@ function render(p) {
             <div class="row" style="justify-content:space-between"><b>${i + 1}. ${esc(d.name)}</b>${d.recommended ? '<span class="tag run">recommended</span>' : ''}</div>
             <div class="swatches">${(d.palette || []).map(c => `<span class="sw" title="${esc(c.name)} ${esc(c.hex)}" style="background:${/^#[0-9a-f]{3,8}$/i.test(c.hex) ? c.hex : '#ccc'}"></span>`).join('')}</div>
             <div>${esc(d.mood)}</div>
-            <div class="meta"><b>Fonts:</b> ${esc(d.fonts)}<br><b>Layout:</b> ${esc(d.layout)}<br><b>Motion:</b> ${esc(d.motion)}</div>
+            <div class="meta"><b>Fonts:</b> ${esc(d.fonts)}<br><b>Layout:</b> ${esc(d.layout)}<br><b>Motion:</b> ${esc(d.motion)}${d.level ? `<br><b>Animation level:</b> ${esc(d.level)}` : ''}${d.signature ? `<br><b>Signature moment:</b> ${esc(d.signature)}` : ''}</div>
             ${d.recommended && d.why ? `<div class="meta"><b>Why:</b> ${esc(d.why)}</div>` : ''}
             <button class="btn small ${d.recommended ? '' : 'ghost'}" data-pick="${i}" ${busy ? 'disabled' : ''}>Pick this</button></div>`).join('')}</div>
           <label for="mix">Or describe a mix <span class="hint">e.g. "Direction 2, but with the palette from 1"</span></label>
@@ -440,6 +479,8 @@ function render(p) {
           ${p.seo.siteIssues.map(i => `<div class="small">• ${esc(i)}</div>`).join('')}
           ${p.seo.pages.map(x => `<div class="small" style="margin-top:6px"><b>${esc(x.page)}</b> ${x.score}/100${x.issues.map(i => `<br>• ${esc(i)}`).join('')}</div>`).join('')}</details>` : ''}
       </div>
+
+      ${qaCard(p)}
 
       <div class="card"><h2>4. Make it yours</h2>
         <label for="fb">What don't you like? <span class="hint">plain words are fine, one per line</span></label>
@@ -568,6 +609,10 @@ function wire(p) {
   const rs = document.getElementById('restore'); if (rs) rs.onclick = async () => {
     if (!confirm('Put the site folder back exactly as it was when you brought it in? Your improved version stays saved in the history.')) return;
     try { render(await api(`/projects/${current}/restore`, { method: 'POST' })); } catch (e) { alertBox(e.message); }
+  };
+  const qr = document.getElementById('qaRun'); if (qr) qr.onclick = async () => {
+    qr.disabled = true; qr.textContent = 'Checking… (a few minutes)';
+    try { await api(`/projects/${current}/qa`, { method: 'POST' }); } catch (e) { alertBox(e.message); qr.disabled = false; qr.textContent = 'Run quality check'; }
   };
   const ho = document.getElementById('handover'); if (ho) ho.onclick = () => run({ stage: 'handover', extra: document.getElementById('host').value });
   const ap = document.getElementById('autopilot'); if (ap) ap.onclick = () => run({ pipeline: true });

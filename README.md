@@ -59,6 +59,17 @@ How customers pay:
 
 Product photos are never generated, because they must show the real products. They're listed as "needs a real photo".
 
+## Smoo Studio design engine
+
+Every site follows the **Smoo Studio standard** (`app/kit/STUDIO-STANDARD.md`). You can edit or replace it in **Settings > Studio standard**, which saves your copy in your user folder. The engine is built from these parts, all inside the app:
+
+- **Design engine** (`app/lib/design-engine.js`, `app/kit/industries.json`): reads the brief, works out the industry (cleaning, trades, health, professional, luxury, hospitality, beauty, SaaS, retail), and picks an animation level from 1 (refined) to 4 (immersive) using the industry and the motion dial. It writes `DESIGN-PLAN.md` into the site's folder before every step. You can override the industry and level in the brief.
+- **Technology registry** (`app/kit/registry.json`): approved libraries with pinned versions, docs and licences: GSAP with all its plugins, Lenis, Motion, Three.js, Lottie, Embla and Lucide. `app/tools/add-library.js` installs one from npm only when a site needs it. It copies just the browser files into `site/vendor/`, records the licence in `site/THIRD-PARTY.md`, and removes unused libraries with `--remove-unused`.
+- **Component library** (`app/kit/components/`): 13 working, accessible components that need no other code, plus design tokens and a motion system. They are before/after, multi-step quote form, accordion, mobile enquiry bar, carousel, testimonials, gallery with lightbox, image reveal, split headline, sticky story, service selector and stat counter, plus a scroll reveal. `app/tools/add-component.js` copies the ones a site needs. `demo.html` shows them all.
+- **Automated QA** (`app/tools/qa.js`): Playwright drives the installed Chrome. It checks every page at desktop, tablet and phone size, with reduced motion and by keyboard. It also runs axe-core accessibility checks (WCAG 2.2 AA) and Lighthouse. The test step runs it and fixes problems until it finds none, and the **Quality check** card runs it on demand.
+
+Research comes first: the directions step looks at real competitors and premium references, and writes `RESEARCH.md`.
+
 ## Improving a site that's already live
 
 On the home page, choose **Improve a site I already made** and paste the site's link. If the site is on your Netlify account (with a token saved in Settings), the app downloads its exact files, and **Update live site** publishes back to that same site. Otherwise it copies the pages, styles and images from the live address. This works for plain HTML sites, but not for Wix, Squarespace or WordPress. You can also bring a site in from a folder on this PC.

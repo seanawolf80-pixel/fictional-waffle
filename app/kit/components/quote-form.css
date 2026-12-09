@@ -1,0 +1,12 @@
+/* Multi-step quote form. Without JS it is one normal form. */
+.kit-qf [data-step] { border: 0; padding: 0; margin: 0 0 var(--kit-space-m); }
+.kit-qf.is-stepped [data-step]:not(.is-current) { display: none; }
+.kit-qf .kit-qf-progress { height: 4px; border-radius: 99px; background: var(--kit-line); overflow: hidden; margin-bottom: var(--kit-space-m); }
+.kit-qf .kit-qf-progress span { display: block; height: 100%; width: var(--p, 0%); background: var(--kit-accent); transition: width var(--kit-dur-ui) var(--kit-ease-out); }
+.kit-qf .kit-qf-nav { display: flex; gap: 10px; justify-content: space-between; }
+.kit-qf .kit-qf-nav button { min-height: 48px; padding: 0 22px; border-radius: 99px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--kit-line); background: transparent; color: inherit; }
+.kit-qf .kit-qf-nav button.kit-qf-next, .kit-qf .kit-qf-nav button[type=submit] { background: var(--kit-accent); color: var(--kit-on-accent); border-color: transparent; }
+.kit-qf .kit-qf-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.kit-qf .kit-qf-choice label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--kit-line); border-radius: 99px; cursor: pointer; transition: border-color var(--kit-dur-micro), background var(--kit-dur-micro); }
+.kit-qf .kit-qf-choice label:has(input:checked) { border-color: var(--kit-accent); background: color-mix(in srgb, var(--kit-accent) 10%, transparent); }
+.kit-qf .kit-qf-error { color: #b42318; font-size: var(--kit-step--1); }

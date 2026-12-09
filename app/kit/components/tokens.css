@@ -1,0 +1,36 @@
+/* Smoo kit: design tokens. Override these per site (brand colours, fonts, radius) in the site's own CSS.
+   Fluid type and spacing scale from 375px to 1440px wide. */
+:root {
+  --kit-font-display: system-ui, sans-serif;
+  --kit-font-body: system-ui, sans-serif;
+  --kit-ink: #1c1a17; --kit-muted: #6b645b; --kit-paper: #faf8f4; --kit-line: #e7e1d7;
+  --kit-accent: #b4532a; --kit-on-accent: #fff;
+  --kit-radius: 14px; --kit-radius-sm: 8px;
+  --kit-step--1: clamp(0.83rem, 0.8rem + 0.15vw, 0.9rem);
+  --kit-step-0: clamp(1rem, 0.96rem + 0.2vw, 1.13rem);
+  --kit-step-1: clamp(1.2rem, 1.1rem + 0.45vw, 1.45rem);
+  --kit-step-2: clamp(1.44rem, 1.25rem + 0.9vw, 1.95rem);
+  --kit-step-3: clamp(1.73rem, 1.4rem + 1.6vw, 2.7rem);
+  --kit-step-4: clamp(2.07rem, 1.5rem + 2.8vw, 3.8rem);
+  --kit-step-5: clamp(2.5rem, 1.6rem + 4.4vw, 5.4rem);
+  --kit-space-xs: clamp(0.5rem, 0.45rem + 0.2vw, 0.65rem);
+  --kit-space-s: clamp(0.75rem, 0.7rem + 0.3vw, 1rem);
+  --kit-space-m: clamp(1.25rem, 1.1rem + 0.6vw, 1.75rem);
+  --kit-space-l: clamp(2rem, 1.6rem + 1.6vw, 3.25rem);
+  --kit-space-xl: clamp(3.5rem, 2.6rem + 4vw, 7rem);
+  --kit-container: 1200px;
+  /* Motion language (Smoo Studio standard): micro 120-250ms, interface 200-400ms, reveals 400-800ms */
+  --kit-dur-micro: 180ms; --kit-dur-ui: 280ms; --kit-dur-reveal: 600ms;
+  --kit-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --kit-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --kit-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --kit-dur-micro: 0ms; --kit-dur-ui: 0ms; --kit-dur-reveal: 0ms; }
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
+/* Cross-page transitions where the browser supports them (progressive enhancement). */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+.kit-visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 3px solid var(--kit-accent); outline-offset: 3px; }
