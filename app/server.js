@@ -1,0 +1,397 @@
+// Website Builder: a small local app that turns a business brief into a full
+// website by running Claude Code with the skills from "The $10K Website Kit".
+// No packages to install: it only needs Node.js 18+ and Claude Code.
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn, execFile } = require('child_process');
+const { stages, PIPELINE, productMd } = require('./lib/prompts');
+
+const ROOT = path.resolve(__dirname, '..');
+const KIT = ROOT; // .claude/skills and .claude/agents live here
+const SITES = path.resolve(process.env.WEBSITES_DIR || path.join(ROOT, 'sites'));
+const PORT = Number(process.env.PORT || 4100);
+const IS_WIN = process.platform === 'win32';
+fs.mkdirSync(SITES, { recursive: true });
+
+// ---------- small helpers ----------
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
+  '.avif': 'image/avif', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+  '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.md': 'text/plain; charset=utf-8',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.pdf': 'application/pdf',
+};
+const send = (res, code, body, type = 'application/json; charset=utf-8') => {
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+};
+const readBody = (req, limit = 30 * 1024 * 1024) => new Promise((resolve, reject) => {
+  const chunks = []; let size = 0;
+  req.on('data', c => { size += c.length; if (size > limit) { reject(new Error('Too big')); req.destroy(); } else chunks.push(c); });
+  req.on('end', () => resolve(Buffer.concat(chunks)));
+  req.on('error', reject);
+});
+const readJson = async req => { const b = await readBody(req, 1024 * 1024); return b.length ? JSON.parse(b.toString('utf8')) : {}; };
+const slugify = s => (s || 'my-business').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'my-business';
+const validSlug = s => /^[a-z0-9-]{1,60}$/.test(s);
+const projDir = slug => path.join(SITES, slug);
+const readProject = slug => { try { return JSON.parse(fs.readFileSync(path.join(projDir(slug), 'project.json'), 'utf8')); } catch { return null; } };
+const writeProject = p => { p.updatedAt = new Date().toISOString(); fs.writeFileSync(path.join(projDir(p.slug), 'project.json'), JSON.stringify(p, null, 2)); };
+const safeJoin = (base, rel) => { const p = path.resolve(base, '.' + path.sep + rel); return p === base || p.startsWith(base + path.sep) ? p : null; };
+const which = cmd => new Promise(resolve => execFile(IS_WIN ? 'where' : 'which', [cmd], { windowsHide: true }, (err, out) => resolve(err ? null : out.split(/\r?\n/).map(s => s.trim()).filter(Boolean))));
+const version = (file, args = ['--version'], opts = {}) => new Promise(resolve => execFile(file, args, { timeout: 20000, windowsHide: true, ...opts }, (err, out) => resolve(err ? null : String(out).trim().split(/\r?\n/)[0])));
+
+// ---------- finding Claude Code ----------
+let claudeBin = null;
+async function findClaude() {
+  if (process.env.CLAUDE_BIN) return { file: process.env.CLAUDE_BIN, shell: /\.(cmd|bat)$/i.test(process.env.CLAUDE_BIN) };
+  const found = (await which('claude')) || [];
+  const candidates = [...found];
+  if (IS_WIN) candidates.push(path.join(process.env.USERPROFILE || '', '.local', 'bin', 'claude.exe'));
+  else candidates.push(path.join(process.env.HOME || '', '.local', 'bin', 'claude'));
+  const exe = candidates.find(c => fs.existsSync(c) && (!IS_WIN || /\.exe$/i.test(c)));
+  if (exe) return { file: exe, shell: false };
+  const cmd = candidates.find(c => fs.existsSync(c));
+  return cmd ? { file: cmd, shell: true } : null;
+}
+
+async function health() {
+  claudeBin = await findClaude();
+  const git = await which('git');
+  const chromePaths = IS_WIN
+    ? [process.env['PROGRAMFILES'], process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean).map(p => path.join(p, 'Google', 'Chrome', 'Application', 'chrome.exe'))
+    : process.platform === 'darwin' ? ['/Applications/Google Chrome.app'] : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/opt/pw-browsers/chromium'];
+  const skills = ['design-taste-frontend', 'impeccable', 'emil-design-eng', 'animate', 'review-animations', 'improve-animations', 'break-ui']
+    .map(s => ({ name: s, ok: fs.existsSync(path.join(KIT, '.claude', 'skills', s, 'SKILL.md')) }));
+  const claudeVersion = claudeBin ? await version(claudeBin.file, ['--version'], { shell: claudeBin.shell }) : null;
+  return {
+    node: { ok: Number(process.versions.node.split('.')[0]) >= 18, version: process.versions.node },
+    claude: { ok: !!claudeVersion, version: claudeVersion, path: claudeBin && claudeBin.file },
+    git: { ok: !!git, path: git && git[0] },
+    chrome: { ok: chromePaths.some(p => fs.existsSync(p)) },
+    skills,
+    sitesFolder: SITES,
+  };
+}
+
+// ---------- projects ----------
+function copyDir(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, e.name), d = path.join(dst, e.name);
+    if (e.isDirectory()) copyDir(s, d); else fs.copyFileSync(s, d);
+  }
+}
+
+function mcpConfigFor(dir) {
+  const cfg = { mcpServers: { playwright: IS_WIN
+    ? { command: 'cmd', args: ['/c', 'npx', '@playwright/mcp@latest'] }
+    : { command: 'npx', args: ['@playwright/mcp@latest'] } } };
+  const file = path.join(dir, '.app', 'mcp.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(cfg, null, 2));
+  return file;
+}
+
+function installKit(dir) {
+  // Give each business folder its own copy of the skills so Claude Code finds them there.
+  copyDir(path.join(KIT, '.claude', 'skills'), path.join(dir, '.claude', 'skills'));
+  if (fs.existsSync(path.join(KIT, '.claude', 'agents'))) copyDir(path.join(KIT, '.claude', 'agents'), path.join(dir, '.claude', 'agents'));
+}
+
+async function createProject(brief) {
+  let base = slugify(brief.name || brief.business), slug = base, n = 2;
+  while (fs.existsSync(projDir(slug))) slug = `${base}-${n++}`;
+  const dir = projDir(slug);
+  fs.mkdirSync(path.join(dir, 'photos'), { recursive: true });
+  installKit(dir);
+  fs.writeFileSync(path.join(dir, 'PRODUCT.md'), productMd(brief));
+  fs.writeFileSync(path.join(dir, '.gitignore'), '.app/\nnode_modules/\n');
+  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), `# ${brief.name || 'Website'}\n\nThis folder is one business website built with the $10K Website Kit process.\n- The live website files go in the site folder (plain HTML, CSS and JS, no build step).\n- DIRECTION.md holds the chosen design direction and PRODUCT.md says who the site is for. Keep both up to date when decisions change.\n- Only work inside this folder.\n`);
+  const p = { slug, brief, createdAt: new Date().toISOString(), sessionId: crypto.randomUUID(), sessionStarted: false, done: {}, previewPort: null };
+  writeProject(p);
+  if (await which('git')) {
+    await new Promise(r => execFile('git', ['init', '-q'], { cwd: dir, windowsHide: true }, r));
+  }
+  return p;
+}
+
+function projectView(slug) {
+  const p = readProject(slug); if (!p) return null;
+  const dir = projDir(slug);
+  let directions = null; try { directions = JSON.parse(fs.readFileSync(path.join(dir, 'directions.json'), 'utf8')); } catch {}
+  let direction = null; try { direction = fs.readFileSync(path.join(dir, 'DIRECTION.md'), 'utf8'); } catch {}
+  const photos = fs.existsSync(path.join(dir, 'photos')) ? fs.readdirSync(path.join(dir, 'photos')).filter(f => !f.startsWith('.')) : [];
+  const job = jobs.get(slug);
+  return {
+    ...p, folder: dir, directions, direction, photos,
+    hasSite: fs.existsSync(path.join(dir, 'site', 'index.html')),
+    running: job ? { stage: job.stage, queue: job.queue, startedAt: job.startedAt } : null,
+    previewUrl: p.previewPort ? `http://localhost:${p.previewPort}/` : null,
+    stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.title])),
+    pipeline: PIPELINE,
+  };
+}
+
+// ---------- previews (one small web server per site, so links work like on Netlify) ----------
+const previews = new Map();
+function ensurePreview(p) {
+  if (previews.has(p.slug)) return Promise.resolve(previews.get(p.slug).port);
+  const root = path.join(projDir(p.slug), 'site');
+  const server = http.createServer(async (req, res) => {
+    let url = decodeURIComponent((req.url || '/').split('?')[0]);
+    if (req.method === 'POST') { await readBody(req).catch(() => {}); // Netlify Forms stand-in: just go to the form's target
+      res.writeHead(303, { Location: url }); return res.end(); }
+    let file = safeJoin(root, url);
+    if (!file) return send(res, 403, 'Forbidden', 'text/plain');
+    try {
+      if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+      if (!fs.existsSync(file) && fs.existsSync(file + '.html')) file += '.html';
+      if (!fs.existsSync(file)) {
+        const nf = path.join(root, '404.html');
+        if (fs.existsSync(nf)) return send(res, 404, fs.readFileSync(nf), MIME['.html']);
+        return send(res, 404, fs.existsSync(root) ? 'Not found' : 'The site has not been built yet.', 'text/plain; charset=utf-8');
+      }
+      send(res, 200, fs.readFileSync(file), MIME[path.extname(file).toLowerCase()] || 'application/octet-stream');
+    } catch (e) { send(res, 500, String(e.message), 'text/plain'); }
+  });
+  const used = new Set(fs.readdirSync(SITES).map(s => (readProject(s) || {}).previewPort).filter(Boolean));
+  let port = p.previewPort || PORT + 1;
+  if (!p.previewPort) while (used.has(port)) port++;
+  return new Promise((resolve) => {
+    const tryListen = () => {
+      server.once('error', () => { port++; tryListen(); });
+      server.listen(port, '127.0.0.1', () => {
+        previews.set(p.slug, { server, port });
+        if (p.previewPort !== port) { p.previewPort = port; writeProject(p); }
+        resolve(port);
+      });
+    };
+    tryListen();
+  });
+}
+
+// ---------- running Claude Code ----------
+const jobs = new Map();      // slug -> { child, stage, queue, startedAt, stopped }
+const listeners = new Map(); // slug -> Set(res)
+
+function emit(slug, ev) {
+  ev.at = new Date().toISOString();
+  const dir = path.join(projDir(slug), '.app');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.appendFileSync(path.join(dir, 'log.jsonl'), JSON.stringify(ev) + '\n');
+  for (const res of listeners.get(slug) || []) res.write(`data: ${JSON.stringify(ev)}\n\n`);
+}
+
+function toolSummary(name, input = {}) {
+  const short = s => String(s || '').replace(/\s+/g, ' ').slice(0, 140);
+  const file = f => f ? path.basename(String(f)) : '';
+  if (name === 'Write') return `Writing ${file(input.file_path)}`;
+  if (name === 'Edit' || name === 'MultiEdit') return `Editing ${file(input.file_path)}`;
+  if (name === 'Read') return `Reading ${file(input.file_path)}`;
+  if (name === 'Bash') return `Running: ${short(input.description || input.command)}`;
+  if (name === 'Skill') return `Using the ${input.skill || input.command || 'skill'} skill`;
+  if (name === 'Glob' || name === 'Grep') return 'Looking through files';
+  if (name === 'TodoWrite') return 'Updating its to-do list';
+  if (name === 'Task' || name === 'Agent') return `Handing a job to a helper: ${short(input.description)}`;
+  if (name.startsWith('mcp__playwright__')) {
+    const what = name.replace('mcp__playwright__browser_', '').replace(/_/g, ' ');
+    return `Browser: ${what}${input.url ? ' ' + input.url : ''}${input.width ? ` ${input.width}px` : ''}`;
+  }
+  return name;
+}
+
+function quoteWin(a) { return /[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a; }
+
+function runOnce(slug, stageKey, extra) {
+  return new Promise(async (resolve) => {
+    const p = readProject(slug);
+    const port = await ensurePreview(p);
+    const ctx = { previewUrl: `http://localhost:${port}/` };
+    const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx);
+    if (!claudeBin) claudeBin = await findClaude();
+    if (!claudeBin) { emit(slug, { kind: 'error', text: 'Claude Code was not found on this computer. See the setup steps in the README.' }); return resolve(false); }
+    const tools = ['Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'Skill', 'Task', 'TodoWrite', 'WebFetch', 'WebSearch', 'mcp__playwright'];
+    const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
+      '--mcp-config', mcpConfigFor(projDir(slug)), '--strict-mcp-config', '--allowedTools', ...tools,
+      ...(p.sessionStarted ? ['--resume', p.sessionId] : ['--session-id', p.sessionId])];
+    const child = spawn(claudeBin.file, claudeBin.shell ? args.map(quoteWin) : args, {
+      cwd: projDir(slug), shell: claudeBin.shell, windowsHide: true, env: { ...process.env, FORCE_COLOR: '0' },
+    });
+    const job = jobs.get(slug); if (job) job.child = child;
+    emit(slug, { kind: 'stage', stage: stageKey, title: stages[stageKey].title });
+    child.stdin.end(prompt);
+    let buf = '', stderr = '', ok = false, gotResult = false;
+    child.stdout.on('data', d => {
+      buf += d; let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const lineStr = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!lineStr) continue;
+        let m; try { m = JSON.parse(lineStr); } catch { continue; }
+        if (m.type === 'system' && m.subtype === 'init' && !p.sessionStarted) { p.sessionStarted = true; writeProject(p); }
+        if (m.type === 'assistant' && m.message && Array.isArray(m.message.content)) {
+          for (const c of m.message.content) {
+            if (c.type === 'text' && c.text.trim()) emit(slug, { kind: 'text', text: c.text });
+            if (c.type === 'tool_use') emit(slug, { kind: 'tool', text: toolSummary(c.name, c.input) });
+          }
+        }
+        if (m.type === 'result') {
+          gotResult = true; ok = !m.is_error;
+          emit(slug, { kind: ok ? 'done' : 'error', stage: stageKey, text: ok ? `${stages[stageKey].title}: finished` : (m.result || 'Claude stopped with an error.'), cost: m.total_cost_usd, minutes: m.duration_ms ? Math.round(m.duration_ms / 6000) / 10 : null });
+        }
+      }
+    });
+    child.stderr.on('data', d => { stderr += d; });
+    child.on('error', e => { emit(slug, { kind: 'error', text: `Could not start Claude Code: ${e.message}` }); });
+    child.on('close', (code) => {
+      const j = jobs.get(slug);
+      if (j && j.stopped) { emit(slug, { kind: 'error', text: 'Stopped.' }); return resolve(false); }
+      if (!gotResult) {
+        if (/No conversation found|session.*(not found|already in use)/i.test(stderr)) {
+          const q = readProject(slug); q.sessionId = crypto.randomUUID(); q.sessionStarted = false; writeProject(q);
+          emit(slug, { kind: 'info', text: 'Starting a fresh Claude session for this site.' });
+          return runOnce(slug, stageKey, extra).then(resolve);
+        }
+        emit(slug, { kind: 'error', text: (stderr.trim() || `Claude Code exited (code ${code}).`).slice(-1500) });
+      }
+      if (ok) { const q = readProject(slug); q.done[stageKey] = new Date().toISOString(); writeProject(q); }
+      resolve(ok);
+    });
+  });
+}
+
+async function runQueue(slug, queue) {
+  const job = { stage: queue[0].stage, queue: queue.map(q => q.stage), startedAt: new Date().toISOString(), stopped: false };
+  jobs.set(slug, job);
+  try {
+    for (const item of queue) {
+      if (job.stopped) break;
+      job.stage = item.stage; job.queue = job.queue.slice(1);
+      const ok = await runOnce(slug, item.stage, item.extra);
+      if (!ok) break;
+    }
+  } finally {
+    jobs.delete(slug);
+    emit(slug, { kind: 'idle' });
+  }
+}
+
+function stopJob(slug) {
+  const job = jobs.get(slug); if (!job) return false;
+  job.stopped = true;
+  if (job.child) {
+    if (IS_WIN) execFile('taskkill', ['/pid', String(job.child.pid), '/T', '/F'], { windowsHide: true }, () => {});
+    else job.child.kill('SIGTERM');
+  }
+  return true;
+}
+
+function openFolder(dir) {
+  const cmd = IS_WIN ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+  spawn(cmd, [dir], { detached: true, stdio: 'ignore', windowsHide: false }).on('error', () => {}).unref();
+}
+
+// ---------- web routes ----------
+const PUBLIC = path.join(__dirname, 'public');
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const parts = url.pathname.split('/').filter(Boolean);
+    // Only accept requests from this computer's own pages.
+    const origin = req.headers.origin;
+    if (req.method !== 'GET' && origin && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) return send(res, 403, { error: 'Forbidden' });
+
+    if (parts[0] !== 'api') {
+      const file = safeJoin(PUBLIC, url.pathname === '/' ? 'index.html' : url.pathname);
+      if (file && fs.existsSync(file) && fs.statSync(file).isFile()) return send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] || 'application/octet-stream');
+      return send(res, 200, fs.readFileSync(path.join(PUBLIC, 'index.html')), MIME['.html']);
+    }
+
+    if (parts[1] === 'health') return send(res, 200, await health());
+
+    if (parts[1] === 'projects' && parts.length === 2) {
+      if (req.method === 'GET') {
+        const list = fs.readdirSync(SITES).filter(validSlug).map(readProject).filter(Boolean)
+          .map(p => ({ slug: p.slug, name: p.brief.name, business: p.brief.business, done: p.done, updatedAt: p.updatedAt, running: jobs.has(p.slug) }))
+          .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+        return send(res, 200, list);
+      }
+      if (req.method === 'POST') { const { brief } = await readJson(req); return send(res, 200, await createProject(brief || {})); }
+    }
+
+    const slug = parts[2];
+    if (parts[1] !== 'projects' || !validSlug(slug || '') || !readProject(slug)) return send(res, 404, { error: 'Not found' });
+    const action = parts[3];
+
+    if (!action && req.method === 'GET') { const p = readProject(slug); if (p.previewPort || fs.existsSync(path.join(projDir(slug), 'site'))) await ensurePreview(p); return send(res, 200, projectView(slug)); }
+
+    if (action === 'brief' && req.method === 'PUT') {
+      const { brief } = await readJson(req); const p = readProject(slug);
+      p.brief = { ...p.brief, ...brief }; writeProject(p);
+      if (!p.done.pick) fs.writeFileSync(path.join(projDir(slug), 'PRODUCT.md'), productMd(p.brief));
+      return send(res, 200, projectView(slug));
+    }
+
+    if (action === 'run' && req.method === 'POST') {
+      if (jobs.has(slug)) return send(res, 409, { error: 'Claude is already working on this site. Wait for it to finish or press Stop.' });
+      const body = await readJson(req);
+      let queue;
+      if (body.pipeline) queue = PIPELINE.filter(s => body.all || !readProject(slug).done[s]).map(stage => ({ stage }));
+      else if (stages[body.stage]) queue = [{ stage: body.stage, extra: body.extra }];
+      else return send(res, 400, { error: 'Unknown step' });
+      if (!queue.length) return send(res, 400, { error: 'Every step has already run.' });
+      if (['pick', 'feedback', 'custom'].includes(body.stage) && !(body.extra || '').trim()) return send(res, 400, { error: 'Please type something first.' });
+      runQueue(slug, queue);
+      return send(res, 200, { started: queue.map(q => q.stage) });
+    }
+
+    if (action === 'stop' && req.method === 'POST') return send(res, 200, { stopped: stopJob(slug) });
+
+    if (action === 'events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+      const logFile = path.join(projDir(slug), '.app', 'log.jsonl');
+      if (fs.existsSync(logFile)) {
+        const lines = fs.readFileSync(logFile, 'utf8').trim().split('\n').slice(-300);
+        for (const l of lines) if (l) res.write(`data: ${l}\n\n`);
+      }
+      res.write(`data: ${JSON.stringify({ kind: 'replay-end' })}\n\n`);
+      if (!listeners.has(slug)) listeners.set(slug, new Set());
+      listeners.get(slug).add(res);
+      const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+      req.on('close', () => { clearInterval(ping); listeners.get(slug).delete(res); });
+      return;
+    }
+
+    if (action === 'photos' && req.method === 'POST') {
+      const name = path.basename(String(url.searchParams.get('name') || '')).replace(/[^\w.\- ]+/g, '_');
+      if (!/\.(jpe?g|png|webp|gif|avif|heic|tiff?)$/i.test(name)) return send(res, 400, { error: 'Only photo files, please.' });
+      const data = await readBody(req);
+      fs.writeFileSync(path.join(projDir(slug), 'photos', name), data);
+      return send(res, 200, { saved: name });
+    }
+
+    if (action === 'open' && req.method === 'POST') {
+      const { which: w } = await readJson(req);
+      const dir = w === 'site' && fs.existsSync(path.join(projDir(slug), 'site')) ? path.join(projDir(slug), 'site') : w === 'photos' ? path.join(projDir(slug), 'photos') : projDir(slug);
+      openFolder(dir); return send(res, 200, { opened: dir });
+    }
+
+    send(res, 404, { error: 'Not found' });
+  } catch (e) {
+    send(res, 500, { error: e.message });
+  }
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  const url = `http://localhost:${PORT}/`;
+  console.log(`\n  Website Builder is running at ${url}\n  Leave this window open while you use it. Close it to stop the app.\n`);
+  if (process.argv.includes('--open')) {
+    if (IS_WIN) spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    else openFolder(url);
+  }
+});

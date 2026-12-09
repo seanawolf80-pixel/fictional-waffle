@@ -1,0 +1,321 @@
+// Website Builder front end. Plain JavaScript, no build step.
+const $app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const api = async (path, opts = {}) => {
+  const res = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json' }, ...opts, body: opts.body && typeof opts.body !== 'string' && !(opts.body instanceof Blob) ? JSON.stringify(opts.body) : opts.body });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Something went wrong (${res.status})`);
+  return data;
+};
+
+// ---------- the brief ----------
+const FIELDS = [
+  { key: 'name', label: 'Business name', need: 'required', ph: 'Smile Street Dental' },
+  { key: 'business', label: 'What you do, in one sentence', need: 'required', ph: 'Family dental clinic in Austin, Texas' },
+  { key: 'audience', label: 'Who it is for', hint: 'your ideal customer', need: 'required', ph: 'Parents aged 30-45 who are nervous about dentists' },
+  { key: 'action', label: 'What visitors should do on the site', hint: 'book a call, buy, sign up…', need: 'required', ph: 'Book a first visit' },
+  { key: 'likes', label: 'Websites whose look you like', hint: '2-3 sites. References beat adjectives.', need: 'recommended', ph: 'aesop.com, onemedical.com' },
+  { key: 'avoid', label: 'Vibe to avoid', need: 'recommended', ph: 'Cold clinical blue-and-white stock photos' },
+  { key: 'pages', label: 'Pages', hint: 'change if you like', need: 'optional', ph: 'Home, About, Services, Pricing, Contact', def: 'Home, About, Services, Contact' },
+  { key: 'address', label: 'Address', need: 'recommended', ph: '123 Main St, Austin, TX 78701' },
+  { key: 'phone', label: 'Phone', need: 'recommended', ph: '(512) 555-0100' },
+  { key: 'email', label: 'Email', need: 'recommended', ph: 'hello@example.com' },
+  { key: 'hours', label: 'Opening hours', need: 'recommended', ph: 'Mon-Fri 8am-5pm, Sat 9am-1pm' },
+  { key: 'domain', label: 'Website address', hint: 'if you already have one', need: 'optional', ph: 'smilestreetdental.com' },
+  { key: 'extra', label: 'Anything else Claude should know', hint: 'services, prices, story, awards, what makes you different', need: 'optional', area: true, ph: 'We offer evening appointments and a kids’ play corner…' },
+];
+const DIALS = [
+  { key: 'variance', label: 'Design boldness', hint: 'how experimental the layout is', def: 8 },
+  { key: 'motion', label: 'Motion', hint: 'how much things move', def: 4 },
+  { key: 'density', label: 'Density', hint: 'how packed each screen is', def: 3 },
+];
+const missingOf = b => FIELDS.filter(f => f.need !== 'optional' && !String(b[f.key] || '').trim());
+
+function briefForm(b = {}) {
+  return `
+  <div class="grid2">${FIELDS.map(f => `
+    <div ${f.area ? 'style="grid-column:1/-1"' : ''}>
+      <label for="f-${f.key}">${esc(f.label)} ${f.need === 'required' ? '<span class="tag">needed</span>' : ''} ${f.hint ? `<span class="hint">(${esc(f.hint)})</span>` : ''}</label>
+      ${f.area ? `<textarea id="f-${f.key}" data-k="${f.key}" placeholder="${esc(f.ph)}">${esc(b[f.key] || '')}</textarea>`
+               : `<input id="f-${f.key}" data-k="${f.key}" placeholder="${esc(f.ph)}" value="${esc(b[f.key] ?? f.def ?? '')}">`}
+    </div>`).join('')}
+  </div>
+  <h3 style="margin-top:22px">Taste dials <span class="muted small">(1 to 10, the guide suggests 8 / 4 / 3 for bold but calm)</span></h3>
+  ${DIALS.map(d => `<div class="dial"><span>${esc(d.label)} <span class="muted small">${esc(d.hint)}</span></span>
+     <input type="range" min="1" max="10" data-k="${d.key}" value="${esc(b[d.key] || d.def)}" oninput="this.nextElementSibling.textContent=this.value"><b>${esc(b[d.key] || d.def)}</b></div>`).join('')}`;
+}
+const collectBrief = root => Object.fromEntries([...root.querySelectorAll('[data-k]')].map(el => [el.dataset.k, el.value.trim()]));
+function markMissing(root) {
+  const b = collectBrief(root); const miss = missingOf(b);
+  root.querySelectorAll('[data-k]').forEach(el => el.classList.toggle('missing', miss.some(m => m.key === el.dataset.k)));
+  return miss;
+}
+
+// ---------- pages ----------
+async function home() {
+  const [h, list] = await Promise.all([api('/health'), api('/projects')]);
+  const checks = [
+    ['Node.js', h.node.ok, h.node.ok ? `version ${h.node.version}` : 'Install the LTS version from nodejs.org'],
+    ['Claude Code', h.claude.ok, h.claude.ok ? h.claude.version : 'Not found. Install it, then run "claude" once in a terminal to sign in.'],
+    ['Git', h.git.ok, h.git.ok ? 'installed' : 'Install Git for Windows from git-scm.com/downloads/win (Claude Code on Windows needs it)'],
+    ['Google Chrome (for testing)', h.chrome.ok, h.chrome.ok ? 'installed' : 'Install Google Chrome so Claude can test your site'],
+    ['Design skills', h.skills.every(s => s.ok), h.skills.every(s => s.ok) ? `${h.skills.length} skills ready` : 'Missing: ' + h.skills.filter(s => !s.ok).map(s => s.name).join(', ')],
+  ];
+  const allOk = checks.every(c => c[1]) || (h.node.ok && h.claude.ok);
+  $app.innerHTML = `
+    <h1>My websites</h1>
+    <p class="muted">Fill in a brief, pick a look, and Claude designs, builds, tests and polishes the whole site.</p>
+    ${allOk ? '' : '<div class="notice err">Some things this app needs are missing. See the list below.</div>'}
+    <div class="sites" style="margin:20px 0">
+      <a class="site" href="#/new"><div class="card" style="height:100%;display:grid;place-items:center;min-height:120px"><b>+ New website</b></div></a>
+      ${list.map(p => `<a class="site" href="#/site/${esc(p.slug)}"><div class="card" style="height:100%">
+        <h3>${esc(p.name || p.slug)}</h3><p class="muted small" style="margin:0 0 8px">${esc(p.business || '')}</p>
+        ${p.running ? '<span class="tag run">Claude is working</span>' : `<span class="tag ${p.done.seo ? 'ok' : ''}">${Object.keys(p.done || {}).length} steps done</span>`}
+      </div></a>`).join('')}
+    </div>
+    <div class="card"><h2>Setup check</h2>
+      ${checks.map(([n, ok, t]) => `<div class="check"><span class="dot ${ok ? 'ok' : 'no'}">${ok ? '✓' : '!'}</span><div><b>${esc(n)}</b><br><span class="muted small">${esc(t)}</span></div></div>`).join('')}
+      <p class="muted small">Your websites are saved in <code>${esc(h.sitesFolder)}</code></p>
+    </div>`;
+}
+
+function newSite() {
+  $app.innerHTML = `
+    <h1>New website</h1>
+    <p class="muted">The more specific you are, the less generic the site. "Build me a website" gets you a template; a full brief gets you an agency site.</p>
+    <div class="card" id="brief">${briefForm()}</div>
+    <div id="miss"></div>
+    <div class="row"><button class="btn" id="go">Save brief and continue</button>
+    <button class="btn ghost" id="eg">Fill in the guide's example</button></div>`;
+  const root = document.getElementById('brief');
+  document.getElementById('eg').onclick = () => {
+    const ex = { name: 'Smile Street Dental', business: 'Family dental clinic in Austin, Texas', audience: 'Parents aged 30-45 who are nervous about dentists', action: 'Book a first visit', likes: 'aesop.com, onemedical.com', avoid: 'Cold clinical blue-and-white stock photos' };
+    for (const [k, v] of Object.entries(ex)) root.querySelector(`[data-k="${k}"]`).value = v;
+  };
+  let warned = false;
+  document.getElementById('go').onclick = async () => {
+    const miss = markMissing(root); const b = collectBrief(root);
+    const required = miss.filter(m => m.need === 'required');
+    const box = document.getElementById('miss');
+    if (required.length) { box.innerHTML = `<div class="notice err">Please fill in: ${required.map(m => esc(m.label)).join(', ')}.</div>`; return; }
+    if (miss.length && !warned) {
+      warned = true;
+      box.innerHTML = `<div class="notice"><b>Missing information:</b> ${miss.map(m => esc(m.label)).join(', ')}.<br>Claude won't make these up. Fill them in now, or press the button again to continue and add them later.</div>`;
+      return;
+    }
+    const p = await api('/projects', { method: 'POST', body: { brief: b } });
+    location.hash = `#/site/${p.slug}`;
+  };
+}
+
+// ---------- one website ----------
+let es = null, current = null, refreshTimer = null;
+
+const STEP_INFO = {
+  build: 'Builds every page in your chosen look, with real copy and a working contact form.',
+  review: 'Impeccable critique, audit, layout, typeset and polish: the agency review round.',
+  motion: 'Emil Kowalski’s skills make every animation fast and smooth, and cut cheap ones.',
+  test: 'Claude opens the site in Chrome at desktop and phone size, clicks everything and fixes what breaks, until zero problems.',
+  seo: 'Page titles, descriptions, share image, sitemap and business details for Google.',
+};
+
+async function site(slug) {
+  current = slug;
+  const p = await api(`/projects/${slug}`);
+  render(p);
+  connect(slug);
+}
+
+function stepRow(p, key) {
+  const running = p.running && p.running.stage === key;
+  const queued = p.running && p.running.queue.includes(key);
+  const done = p.done[key];
+  const blocked = !p.done.pick || (key !== 'build' && !p.hasSite);
+  return `<div class="step"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">
+      <span class="dot ${running ? 'run' : done ? 'ok' : 'todo'}">${done && !running ? '✓' : ''}</span>
+      <div><b>${esc(p.stages[key])}</b>${queued ? ' <span class="tag">queued</span>' : ''}<p>${esc(STEP_INFO[key] || '')}</p></div></div>
+    <button class="btn small ${done ? 'ghost' : ''}" data-run="${key}" ${p.running || blocked ? 'disabled' : ''}>${done ? 'Run again' : 'Run'}</button></div>`;
+}
+
+function render(p) {
+  const busy = !!p.running;
+  const miss = missingOf(p.brief);
+  const dirs = Array.isArray(p.directions) ? p.directions : null;
+  const remaining = p.pipeline.filter(s => !p.done[s]);
+  $app.innerHTML = `
+  <div class="row" style="justify-content:space-between;margin-bottom:14px">
+    <div><h1>${esc(p.brief.name || p.slug)}</h1><p class="muted" style="margin:0">${esc(p.brief.business || '')}</p></div>
+    <div class="row">${p.hasSite && p.previewUrl ? `<a class="btn dark" href="${esc(p.previewUrl)}" target="_blank" rel="noopener">Open preview ↗</a>` : ''}
+      <button class="btn ghost" data-open="folder">Open folder</button></div>
+  </div>
+  ${miss.length ? `<div class="notice"><b>Missing information:</b> ${miss.map(m => esc(m.label)).join(', ')}. <a href="#" data-edit>Add it to the brief</a> so Claude can use it.</div>` : ''}
+  <div class="layout">
+    <div>
+      <details class="card" ${p.done.directions ? '' : 'open'} id="briefCard"><summary><b>1. Your brief</b> <span class="muted small">(click to edit)</span></summary>
+        <div id="brief">${briefForm(p.brief)}</div>
+        <div class="row" style="margin-top:14px"><button class="btn small" id="saveBrief">Save brief</button><span class="muted small" id="saved"></span></div>
+      </details>
+
+      <div class="card"><h2>2. Pick a look</h2>
+        <p class="muted small">Claude (with the Taste skill) proposes 3 different design directions. You stay the decision maker.</p>
+        ${dirs ? `<div class="grid3">${dirs.map((d, i) => `<div class="dir ${d.recommended ? 'rec' : ''}">
+            <div class="row" style="justify-content:space-between"><b>${i + 1}. ${esc(d.name)}</b>${d.recommended ? '<span class="tag run">recommended</span>' : ''}</div>
+            <div class="swatches">${(d.palette || []).map(c => `<span class="sw" title="${esc(c.name)} ${esc(c.hex)}" style="background:${/^#[0-9a-f]{3,8}$/i.test(c.hex) ? c.hex : '#ccc'}"></span>`).join('')}</div>
+            <div>${esc(d.mood)}</div>
+            <div class="meta"><b>Fonts:</b> ${esc(d.fonts)}<br><b>Layout:</b> ${esc(d.layout)}<br><b>Motion:</b> ${esc(d.motion)}</div>
+            ${d.recommended && d.why ? `<div class="meta"><b>Why:</b> ${esc(d.why)}</div>` : ''}
+            <button class="btn small ${d.recommended ? '' : 'ghost'}" data-pick="${i}" ${busy ? 'disabled' : ''}>Pick this</button></div>`).join('')}</div>
+          <label for="mix">Or describe a mix <span class="hint">e.g. "Direction 2, but with the palette from 1"</span></label>
+          <div class="row" style="flex-wrap:nowrap"><input id="mix"><button class="btn small" id="pickMix" ${busy ? 'disabled' : ''}>Use this</button></div>` : ''}
+        ${p.direction ? `<p class="small"><span class="tag ok">chosen</span> Saved to DIRECTION.md. <a href="#" data-showdir>Show it</a></p><pre id="dirText" style="display:none;white-space:pre-wrap;font-size:13px">${esc(p.direction)}</pre>` : ''}
+        <div class="row" style="margin-top:12px"><button class="btn small ${dirs ? 'ghost' : ''}" data-run="directions" ${busy || missingOf(p.brief).some(m => m.need === 'required') ? 'disabled' : ''}>${dirs ? 'Get 3 new directions' : 'Show me 3 directions'}</button></div>
+      </div>
+
+      <div class="card"><h2>3. Build it</h2>
+        <p class="muted small">The guide's step-by-step process. Run each step yourself, or let autopilot run everything left.</p>
+        ${p.pipeline.map(k => stepRow(p, k)).join('')}
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="autopilot" ${busy || !p.done.pick || !remaining.length ? 'disabled' : ''}>Autopilot: run ${remaining.length === p.pipeline.length ? 'all steps' : `the ${remaining.length} remaining step${remaining.length === 1 ? '' : 's'}`}</button>
+          ${!p.done.pick ? '<span class="muted small">Pick a look first.</span>' : ''}
+        </div>
+      </div>
+
+      <div class="card"><h2>4. Make it yours</h2>
+        <label for="fb">What don't you like? <span class="hint">plain words are fine, one per line</span></label>
+        <textarea id="fb" placeholder="1. the hero feels empty&#10;2. the green is too bright&#10;3. the services section is boring"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn small" data-extra="feedback" data-src="fb" ${busy || !p.hasSite ? 'disabled' : ''}>Fix these</button></div>
+
+        <label>Your real photos</label>
+        <div class="drop" id="drop">Drop photos here or click to choose${p.photos.length ? `<br><span class="small">${p.photos.length} photo${p.photos.length === 1 ? '' : 's'} added: ${p.photos.slice(0, 6).map(esc).join(', ')}${p.photos.length > 6 ? '…' : ''}</span>` : ''}</div>
+        <input type="file" id="file" accept="image/*" multiple hidden>
+        <div class="row" style="margin-top:8px"><button class="btn small" data-run="photos" ${busy || !p.hasSite || !p.photos.length ? 'disabled' : ''}>Put my photos in the site</button></div>
+
+        <label for="custom">Anything else <span class="hint">type any instruction for Claude</span></label>
+        <textarea id="custom" placeholder="Add a pricing table with three plans…"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn small" data-extra="custom" data-src="custom" ${busy || !p.done.pick ? 'disabled' : ''}>Send to Claude</button>
+          <button class="btn small ghost" data-run="final" ${busy || !p.hasSite ? 'disabled' : ''}>Final polish (reread copy + /impeccable polish)</button></div>
+      </div>
+
+      <div class="card"><h2>5. Launch for free</h2>
+        <ol class="launch">
+          <li>Go to <a href="https://app.netlify.com/drop" target="_blank" rel="noopener">app.netlify.com/drop</a> and create a free Netlify account.</li>
+          <li><button class="btn small ghost" data-open="site" ${p.hasSite ? '' : 'disabled'}>Open the site folder</button> and drag the <b>site</b> folder (not the whole project) onto the Netlify page.</li>
+          <li>In your new Netlify site, open <b>Forms</b> and click <b>Enable form detection</b>. Then drag the site folder in again on the <b>Deploys</b> page.</li>
+          <li>Fill in your own contact form on the live link. Messages show up under Forms in Netlify, where you can turn on email notifications.</li>
+          <li>Changed something? Drag the site folder onto the Deploys page again.</li>
+        </ol>
+        <p class="small muted">Own domain? Send Claude: <i>"Walk me step by step through connecting my domain ${esc(p.brief.domain || '[yourdomain.com]')} to my Netlify site."</i></p>
+      </div>
+    </div>
+
+    <div class="card feed"><div class="row" style="justify-content:space-between"><h2 style="margin:0">What Claude is doing</h2>
+      ${busy ? '<button class="btn small ghost" id="stop">Stop</button>' : '<span class="tag">idle</span>'}</div>
+      ${busy ? `<p class="small" style="margin:6px 0"><span class="tag run">working</span> ${esc(p.stages[p.running.stage])}${p.running.queue.length ? ` · then ${p.running.queue.map(k => esc(p.stages[k])).join(', ')}` : ''}</p>` : ''}
+      <div class="log" id="log"></div>
+    </div>
+  </div>`;
+  wire(p);
+  fillLog();
+}
+
+let logEvents = [];
+function fillLog() {
+  const el = document.getElementById('log'); if (!el) return;
+  el.innerHTML = logEvents.length ? logEvents.map(evHtml).join('') : '<p class="muted small">Nothing yet. Start with your brief and "Show me 3 directions".</p>';
+  el.scrollTop = el.scrollHeight;
+}
+function evHtml(ev) {
+  if (ev.kind === 'stage') return `<div class="ev stage">▶ ${esc(ev.title)}</div>`;
+  if (ev.kind === 'tool') return `<div class="ev tool">• ${esc(ev.text)}</div>`;
+  if (ev.kind === 'text') return `<div class="ev">${esc(ev.text)}</div>`;
+  if (ev.kind === 'done') return `<div class="ev done">✓ ${esc(ev.text)}${ev.minutes ? ` (${ev.minutes} min)` : ''}</div>`;
+  if (ev.kind === 'error') return `<div class="ev error">⚠ ${esc(ev.text)}</div>`;
+  if (ev.kind === 'info') return `<div class="ev tool">${esc(ev.text)}</div>`;
+  return '';
+}
+
+function connect(slug) {
+  if (es) es.close();
+  logEvents = []; let replaying = true;
+  es = new EventSource(`/api/projects/${slug}/events`);
+  es.onmessage = e => {
+    const ev = JSON.parse(e.data);
+    if (ev.kind === 'replay-end') { replaying = false; fillLog(); return; }
+    if (ev.kind !== 'idle') logEvents.push(ev);
+    if (logEvents.length > 400) logEvents = logEvents.slice(-400);
+    if (replaying) return;
+    const el = document.getElementById('log');
+    if (el && ev.kind !== 'idle') { if (logEvents.length === 1) el.innerHTML = ''; el.insertAdjacentHTML('beforeend', evHtml(ev)); el.scrollTop = el.scrollHeight; }
+    if (['done', 'error', 'idle', 'stage'].includes(ev.kind)) { clearTimeout(refreshTimer); refreshTimer = setTimeout(refresh, 400); }
+  };
+}
+
+async function refresh() {
+  if (!current) return;
+  // Keep what the person is typing.
+  const keep = {}; ['fb', 'custom', 'mix'].forEach(id => { const el = document.getElementById(id); if (el) keep[id] = el.value; });
+  const open = document.getElementById('briefCard')?.open;
+  const p = await api(`/projects/${current}`);
+  const y = scrollY; render(p); scrollTo(0, y);
+  Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
+  if (open !== undefined) document.getElementById('briefCard').open = open;
+}
+
+async function run(body) {
+  try { await api(`/projects/${current}/run`, { method: 'POST', body }); await refresh(); }
+  catch (e) { alertBox(e.message); }
+}
+function alertBox(msg) {
+  const d = document.createElement('div'); d.className = 'notice err'; d.textContent = msg;
+  d.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:9;max-width:520px';
+  document.body.append(d); setTimeout(() => d.remove(), 5000);
+}
+
+function wire(p) {
+  const q = s => $app.querySelectorAll(s);
+  q('[data-run]').forEach(b => b.onclick = () => run({ stage: b.dataset.run }));
+  q('[data-pick]').forEach(b => b.onclick = () => {
+    const d = p.directions[Number(b.dataset.pick)];
+    run({ stage: 'pick', extra: `Direction ${Number(b.dataset.pick) + 1}, "${d.name}". (${d.mood} Fonts: ${d.fonts}. Palette: ${(d.palette || []).map(c => `${c.name} ${c.hex}`).join(', ')}. Layout: ${d.layout}. Motion: ${d.motion}.)` });
+  });
+  const pm = document.getElementById('pickMix'); if (pm) pm.onclick = () => run({ stage: 'pick', extra: document.getElementById('mix').value });
+  q('[data-extra]').forEach(b => b.onclick = () => run({ stage: b.dataset.extra, extra: document.getElementById(b.dataset.src).value }));
+  const ap = document.getElementById('autopilot'); if (ap) ap.onclick = () => run({ pipeline: true });
+  const st = document.getElementById('stop'); if (st) st.onclick = () => api(`/projects/${current}/stop`, { method: 'POST', body: {} }).then(refresh);
+  q('[data-open]').forEach(b => b.onclick = () => api(`/projects/${current}/open`, { method: 'POST', body: { which: b.dataset.open } }));
+  q('[data-edit]').forEach(a => a.onclick = e => { e.preventDefault(); const c = document.getElementById('briefCard'); c.open = true; markMissing(document.getElementById('brief')); c.scrollIntoView({ behavior: 'smooth' }); });
+  q('[data-showdir]').forEach(a => a.onclick = e => { e.preventDefault(); const t = document.getElementById('dirText'); t.style.display = t.style.display === 'none' ? 'block' : 'none'; });
+  document.getElementById('saveBrief').onclick = async () => {
+    await api(`/projects/${current}/brief`, { method: 'PUT', body: { brief: collectBrief(document.getElementById('brief')) } });
+    document.getElementById('saved').textContent = p.done.pick ? 'Saved. Claude will use the new details in the next step.' : 'Saved.';
+    setTimeout(refresh, 900);
+  };
+  const drop = document.getElementById('drop'), file = document.getElementById('file');
+  const upload = async files => {
+    for (const f of files) {
+      drop.textContent = `Adding ${f.name}…`;
+      try { await api(`/projects/${current}/photos?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } }); }
+      catch (e) { alertBox(`${f.name}: ${e.message}`); }
+    }
+    refresh();
+  };
+  drop.onclick = () => file.click();
+  file.onchange = () => upload([...file.files]);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); upload([...e.dataTransfer.files]); };
+}
+
+// ---------- router ----------
+async function route() {
+  if (es && !location.hash.startsWith('#/site/')) { es.close(); es = null; current = null; }
+  const h = location.hash || '#/';
+  try {
+    if (h.startsWith('#/site/')) await site(decodeURIComponent(h.slice(7)));
+    else if (h === '#/new') newSite();
+    else await home();
+  } catch (e) { $app.innerHTML = `<div class="notice err">${esc(e.message)}</div><a href="#/">Back to my sites</a>`; }
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+route();

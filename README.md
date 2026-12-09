@@ -1,20 +1,62 @@
-# Website build app
+# Website Builder
 
-An app for building agency-quality business websites with Claude, based on
-"The $10K Website Kit" guide (full transcript in [docs/website-kit-transcript.md](docs/website-kit-transcript.md)).
+Fill in a short brief about a business, pick one of three design looks, and
+Claude builds, reviews, tests and polishes a complete website, following
+"The $10K Website Kit" step by step. The full guide is in
+[docs/website-kit-transcript.md](docs/website-kit-transcript.md).
 
-## What's installed in this repo
+## What you need on your computer (one time)
 
-Anyone who opens Claude Code inside this folder gets these automatically:
+1. **Node.js** (the LTS version) from nodejs.org.
+2. **Git for Windows** from git-scm.com/downloads/win. Claude Code on Windows needs it.
+3. **Google Chrome**, so Claude can open and test your sites.
+4. **Claude Code**, signed in with a paid Claude plan (Pro or higher). In PowerShell:
+   `irm https://claude.ai/install.ps1 | iex`, then run `claude` once to sign in.
 
-| Tool | Job | Where it lives |
+## Start the app
+
+- **Windows:** double-click **Start Website Builder.cmd**. A black window opens
+  (leave it open) and the app opens in your browser at http://localhost:4100.
+- **Mac/Linux:** run `./start.sh`.
+
+The home page has a **Setup check** that shows a green tick for everything that's ready.
+
+## How a website gets made
+
+1. **Brief.** Business, customer, what visitors should do, sites you like, the vibe to
+   avoid, contact details and opening hours. The app tells you what's missing.
+   Claude never makes up missing details.
+2. **Pick a look.** Claude proposes 3 directions with fonts and colours. Pick one, or
+   describe a mix. It's saved to `DIRECTION.md`.
+3. **Build it.** Run each step yourself, or press **Autopilot**:
+   build the site → Impeccable designer review → Emil's motion pass →
+   Playwright test loop (desktop and phone, until zero problems) → Google basics.
+4. **Make it yours.** Say what you don't like in plain words, drop in your real
+   photos, or type any other instruction.
+5. **Launch.** Open the site folder and drag it onto app.netlify.com/drop.
+
+Every business gets its own folder inside `sites/` (kept off GitHub), with its own
+copy of the skills, its own Claude conversation and git undo history.
+
+## What's inside
+
+| Tool | Job | Where |
 | --- | --- | --- |
 | Taste Skill (`design-taste-frontend`) | Art director: picks the design direction | `.claude/skills/design-taste-frontend` |
 | Impeccable (`/impeccable ...`, 24 commands) | Senior designer: critique, audit, layout, typeset, polish | `.claude/skills/impeccable`, `.claude/agents/impeccable-*` |
 | Emil Kowalski's skills (`emil-design-eng`, `animate`, `review-animations`, `improve-animations`, `break-ui`) | Motion specialist and stress tester | `.claude/skills/...` |
-| Playwright MCP | QA tester: drives a real browser | `.mcp.json` |
-| Figma MCP (optional) | Reads and writes Figma files; needs a one-time sign-in with `/mcp` | `.mcp.json` |
+| Playwright MCP | QA tester: drives a real browser | added by the app for each run, and in `.mcp.json` |
+| Figma MCP (optional) | Reads and writes Figma files; sign in once with `/mcp` | `.mcp.json` |
 
-Sources are pinned in `skills-lock.json` (Taste and Emil) and came from
-github.com/Leonxlnx/taste-skill, github.com/emilkowalski/skills and
-github.com/pbakaus/impeccable (plugin version 4.13.1).
+Sources: github.com/Leonxlnx/taste-skill and github.com/emilkowalski/skills (pinned in
+`skills-lock.json`), github.com/pbakaus/impeccable (plugin version 4.13.1).
+
+The app itself is `app/server.js` (a small local web server, no packages needed) and
+`app/public/` (the pages you click). `app/lib/prompts.js` holds the guide's prompts.
+
+### How it runs Claude
+
+Each step runs `claude -p` inside that business's folder, continuing the same
+conversation, with file edits allowed and these tools pre-approved: Bash, file
+reading and editing, skills, helpers, web lookups and Playwright. Claude is told
+to stay inside the business folder. Press **Stop** at any time.
