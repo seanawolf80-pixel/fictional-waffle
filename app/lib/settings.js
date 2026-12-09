@@ -20,6 +20,8 @@ function write(next) {
 function publicView() {
   const s = read();
   const key = s.geminiApiKey || process.env.GEMINI_API_KEY || '';
-  return { hasKey: !!key, keyHint: key ? '…' + key.slice(-4) : '', imageModel: s.imageModel || DEFAULT_IMAGE_MODEL, models: IMAGE_MODELS, file: FILE };
+  const fc = s.firecrawlApiKey || process.env.FIRECRAWL_API_KEY || '';
+  return { hasKey: !!key, keyHint: key ? '…' + key.slice(-4) : '', imageModel: s.imageModel || DEFAULT_IMAGE_MODEL, models: IMAGE_MODELS,
+    hasFirecrawl: !!fc, firecrawlHint: fc ? '…' + fc.slice(-4) : '', file: FILE };
 }
 module.exports = { read, write, publicView, FILE, DEFAULT_IMAGE_MODEL };

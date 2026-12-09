@@ -37,6 +37,20 @@ The home page has a **Setup check** that shows a green tick for everything that'
    photos, or type any other instruction.
 5. **Launch.** Open the site folder and drag it onto app.netlify.com/drop.
 
+## Brand guide and current website (optional)
+
+- **Brand guide:** upload the business's brand guide (PDF, Word or images) in the brief.
+  Claude reads it into `BRAND.md` (logo, exact colours, fonts, tone of voice, photo style,
+  do's and don'ts) and copies the logos to `brand/assets/`. From then on every step treats
+  it as fixed rules: the 3 directions only vary layout, imagery and motion within the brand.
+- **Current website:** add its address in the brief. Claude reads it with Firecrawl
+  (`app/tools/fetch-site.js`, up to 15 pages plus images) into `CURRENT-SITE.md`: real
+  services, prices, contact details, hours, testimonials (word for word), team, FAQs, logo,
+  colours and reusable photos. The new site uses these real facts instead of inventing any.
+- Both fill in empty brief fields automatically, marked "please check".
+- Firecrawl's free plan gives 1,000 credits a month; one website uses about 15 to 20.
+  Add a key on the Settings page (stored on your PC only); it also works keyless with limits.
+
 ## Generated photos (optional)
 
 When a business hasn't supplied photos, the app can make matching ones with Google's

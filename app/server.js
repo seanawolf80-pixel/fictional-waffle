@@ -7,9 +7,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
-const { stages, pipelineFor, productMd } = require('./lib/prompts');
+const { stages, pipelineFor, productMd, contextRules, BRAND_FIELDS } = require('./lib/prompts');
 const settings = require('./lib/settings');
 const MAKE_PHOTO = path.join(__dirname, 'tools', 'make-photo.js');
+const FETCH_SITE = path.join(__dirname, 'tools', 'fetch-site.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const KIT = ROOT; // .claude/skills and .claude/agents live here
@@ -77,6 +78,7 @@ async function health() {
     chrome: { ok: chromePaths.some(p => fs.existsSync(p)) },
     skills,
     photoKey: { ok: settings.publicView().hasKey },
+    firecrawl: { ok: settings.publicView().hasFirecrawl },
     sitesFolder: SITES,
   };
 }
@@ -128,10 +130,13 @@ function projectView(slug) {
   const dir = projDir(slug);
   let directions = null; try { directions = JSON.parse(fs.readFileSync(path.join(dir, 'directions.json'), 'utf8')); } catch {}
   let direction = null; try { direction = fs.readFileSync(path.join(dir, 'DIRECTION.md'), 'utf8'); } catch {}
+  const brandFiles = fs.existsSync(path.join(dir, 'brand')) ? fs.readdirSync(path.join(dir, 'brand'), { withFileTypes: true }).filter(e => e.isFile() && !e.name.startsWith('.')).map(e => e.name) : [];
+  let brandMd = null; try { brandMd = fs.readFileSync(path.join(dir, 'BRAND.md'), 'utf8'); } catch {}
+  let currentMd = null; try { currentMd = fs.readFileSync(path.join(dir, 'CURRENT-SITE.md'), 'utf8'); } catch {}
   const photos = fs.existsSync(path.join(dir, 'photos')) ? fs.readdirSync(path.join(dir, 'photos')).filter(f => !f.startsWith('.')) : [];
   const job = jobs.get(slug);
   return {
-    ...p, folder: dir, directions, direction, photos,
+    ...p, folder: dir, directions, direction, photos, brandFiles, brandMd, currentMd,
     hasSite: fs.existsSync(path.join(dir, 'site', 'index.html')),
     running: job ? { stage: job.stage, queue: job.queue, startedAt: job.startedAt } : null,
     previewUrl: p.previewPort ? `http://localhost:${p.previewPort}/` : null,
@@ -218,8 +223,9 @@ function runOnce(slug, stageKey, extra) {
     const guideCopy = path.join(projDir(slug), '.app', 'photo-guide.md');
     fs.mkdirSync(path.dirname(guideCopy), { recursive: true });
     fs.copyFileSync(path.join(__dirname, 'lib', 'photo-guide.md'), guideCopy);
-    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md' };
-    const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx);
+    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE };
+    const has = { brand: fs.existsSync(path.join(projDir(slug), 'BRAND.md')), current: fs.existsSync(path.join(projDir(slug), 'CURRENT-SITE.md')) };
+    const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx) + contextRules(stageKey, has);
     if (!claudeBin) claudeBin = await findClaude();
     if (!claudeBin) { emit(slug, { kind: 'error', text: 'Claude Code was not found on this computer. See the setup steps in the README.' }); return resolve(false); }
     const tools = ['Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'Skill', 'Task', 'TodoWrite', 'WebFetch', 'WebSearch', 'mcp__playwright'];
@@ -265,10 +271,27 @@ function runOnce(slug, stageKey, extra) {
         }
         emit(slug, { kind: 'error', text: (stderr.trim() || `Claude Code exited (code ${code}).`).slice(-1500) });
       }
-      if (ok) { const q = readProject(slug); q.done[stageKey] = new Date().toISOString(); writeProject(q); }
+      if (ok) {
+        const q = readProject(slug); q.done[stageKey] = new Date().toISOString(); writeProject(q);
+        if (stageKey === 'brand') prefill(slug, 'brand-brief.json', 'brand guide');
+        if (stageKey === 'existing') prefill(slug, 'existing-brief.json', 'current website');
+      }
       resolve(ok);
     });
   });
+}
+
+// Fill empty brief fields from what Claude found, and remember where each came from.
+function prefill(slug, file, source) {
+  let found; try { found = JSON.parse(fs.readFileSync(path.join(projDir(slug), file), 'utf8')); } catch { return; }
+  const p = readProject(slug); p.prefilled = p.prefilled || {}; const filled = [];
+  for (const k of BRAND_FIELDS) {
+    const v = found && typeof found[k] === 'string' ? found[k].trim() : '';
+    if (v && !String(p.brief[k] || '').trim()) { p.brief[k] = v.slice(0, 2000); p.prefilled[k] = source; filled.push(k); }
+  }
+  writeProject(p);
+  if (!p.done.pick) fs.writeFileSync(path.join(projDir(slug), 'PRODUCT.md'), productMd(p.brief));
+  emit(slug, { kind: 'info', text: filled.length ? `Filled in from the ${source}: ${filled.join(', ')}. Please check them in the brief.` : `Nothing new to fill in from the ${source}.` });
 }
 
 async function runQueue(slug, queue) {
@@ -325,6 +348,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'PUT') {
         const b = await readJson(req); const next = {};
         if (typeof b.geminiApiKey === 'string') next.geminiApiKey = b.geminiApiKey.trim();
+        if (typeof b.firecrawlApiKey === 'string') next.firecrawlApiKey = b.firecrawlApiKey.trim();
         if (typeof b.imageModel === 'string' && /^[a-z0-9.\-]{3,60}$/.test(b.imageModel)) next.imageModel = b.imageModel;
         settings.write(next);
       }
@@ -363,9 +387,20 @@ const server = http.createServer(async (req, res) => {
         queue = view.pipeline.filter(s => body.all || !view.done[s]).filter(s => s !== 'genphotos' || view.photoKey).map(stage => ({ stage }));
         if (view.pipeline.includes('genphotos') && !view.photoKey && !view.done.genphotos) emit(slug, { kind: 'info', text: 'Skipping photo generation: add a Google API key on the Settings page to turn it on.' });
       }
-      else if (stages[body.stage]) queue = [{ stage: body.stage, extra: body.extra }];
+      else if (Array.isArray(body.stages)) queue = body.stages.filter(k => stages[k]).map(stage => ({ stage }));
+      else if (stages[body.stage]) {
+        queue = [{ stage: body.stage, extra: body.extra }];
+        if (body.stage === 'directions') {
+          const v = projectView(slug);
+          if (v.brief.website && !v.done.existing) queue.unshift({ stage: 'existing' });
+          if (v.brandFiles.length && !v.done.brand) queue.unshift({ stage: 'brand' });
+        }
+      }
       else return send(res, 400, { error: 'Unknown step' });
       if (!queue.length) return send(res, 400, { error: 'Every step has already run.' });
+      if (queue.some(q => q.stage === 'existing') && !readProject(slug).brief.website) return send(res, 400, { error: 'Add the current website address to the brief first.' });
+      if (queue.some(q => q.stage === 'brand') && !projectView(slug).brandFiles.length) return send(res, 400, { error: 'Upload the brand guide first.' });
+      if (!queue.length) return send(res, 400, { error: 'Nothing to run.' });
       if (body.stage === 'genphotos' && !settings.publicView().hasKey) return send(res, 400, { error: 'Add a Google API key on the Settings page first.' });
       if (['pick', 'feedback', 'custom'].includes(body.stage) && !(body.extra || '').trim()) return send(res, 400, { error: 'Please type something first.' });
       runQueue(slug, queue);
@@ -394,6 +429,16 @@ const server = http.createServer(async (req, res) => {
       if (!/\.(jpe?g|png|webp|gif|avif|heic|tiff?)$/i.test(name)) return send(res, 400, { error: 'Only photo files, please.' });
       const data = await readBody(req);
       fs.writeFileSync(path.join(projDir(slug), 'photos', name), data);
+      return send(res, 200, { saved: name });
+    }
+
+    if (action === 'brand' && req.method === 'POST') {
+      const name = path.basename(String(url.searchParams.get('name') || '')).replace(/[^\w.\- ]+/g, '_');
+      if (!/\.(pdf|docx?|png|jpe?g|webp|gif|svg|avif)$/i.test(name)) return send(res, 400, { error: 'Brand guides can be PDF, Word (.docx) or image files.' });
+      const data = await readBody(req, 80 * 1024 * 1024);
+      fs.mkdirSync(path.join(projDir(slug), 'brand'), { recursive: true });
+      fs.writeFileSync(path.join(projDir(slug), 'brand', name), data);
+      const p = readProject(slug); if (p.done.brand) { delete p.done.brand; writeProject(p); } // read it again next time
       return send(res, 200, { saved: name });
     }
 

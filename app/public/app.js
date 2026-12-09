@@ -11,6 +11,7 @@ const api = async (path, opts = {}) => {
 // ---------- the brief ----------
 const FIELDS = [
   { key: 'name', label: 'Business name', need: 'required', ph: 'Smile Street Dental' },
+  { key: 'website', label: 'Current website', hint: 'if they have one. Claude reads it and fills in what it can', need: 'optional', ph: 'smilestreetdental.com' },
   { key: 'business', label: 'What you do, in one sentence', need: 'required', ph: 'Family dental clinic in Austin, Texas' },
   { key: 'audience', label: 'Who it is for', hint: 'your ideal customer', need: 'required', ph: 'Parents aged 30-45 who are nervous about dentists' },
   { key: 'action', label: 'What visitors should do on the site', hint: 'book a call, buy, sign up…', need: 'required', ph: 'Book a first visit' },
@@ -31,11 +32,11 @@ const DIALS = [
 ];
 const missingOf = b => FIELDS.filter(f => f.need !== 'optional' && !String(b[f.key] || '').trim());
 
-function briefForm(b = {}) {
+function briefForm(b = {}, prefilled = {}) {
   return `
   <div class="grid2">${FIELDS.map(f => `
     <div ${f.area ? 'style="grid-column:1/-1"' : ''}>
-      <label for="f-${f.key}">${esc(f.label)} ${f.need === 'required' ? '<span class="tag">needed</span>' : ''} ${f.hint ? `<span class="hint">(${esc(f.hint)})</span>` : ''}</label>
+      <label for="f-${f.key}">${esc(f.label)} ${f.need === 'required' && !String(b[f.key] || '').trim() ? '<span class="tag">needed</span>' : ''} ${prefilled[f.key] ? `<span class="tag run">from ${esc(prefilled[f.key])}, please check</span>` : ''} ${f.hint ? `<span class="hint">(${esc(f.hint)})</span>` : ''}</label>
       ${f.area ? `<textarea id="f-${f.key}" data-k="${f.key}" placeholder="${esc(f.ph)}">${esc(b[f.key] || '')}</textarea>`
                : `<input id="f-${f.key}" data-k="${f.key}" placeholder="${esc(f.ph)}" value="${esc(b[f.key] ?? f.def ?? '')}">`}
     </div>`).join('')}
@@ -62,6 +63,7 @@ async function home() {
     ['Git', h.git.ok, h.git.ok ? 'installed' : 'Install Git for Windows from git-scm.com/downloads/win (Claude Code on Windows needs it)'],
     ['Google Chrome (for testing)', h.chrome.ok, h.chrome.ok ? 'installed' : 'Install Google Chrome so Claude can test your site'],
     ['Photo generator (optional)', h.photoKey.ok, h.photoKey.ok ? 'Google API key saved' : 'Add a Google API key in Settings to generate photos'],
+    ['Website reader (optional)', h.firecrawl.ok, h.firecrawl.ok ? 'Firecrawl key saved' : 'Works without a key for a few sites; add a free Firecrawl key in Settings for more'],
     ['Design skills', h.skills.every(s => s.ok), h.skills.every(s => s.ok) ? `${h.skills.length} skills ready` : 'Missing: ' + h.skills.filter(s => !s.ok).map(s => s.name).join(', ')],
   ];
   const allOk = h.node.ok && h.claude.ok && h.git.ok;
@@ -86,7 +88,11 @@ function newSite() {
   $app.innerHTML = `
     <h1>New website</h1>
     <p class="muted">The more specific you are, the less generic the site. "Build me a website" gets you a template; a full brief gets you an agency site.</p>
-    <div class="card" id="brief">${briefForm()}</div>
+    <div class="card" id="brief">${briefForm()}
+      <label for="brandFiles">Brand guide <span class="hint">(optional: PDF, Word or images. Claude follows it as rules: logo, colours, fonts, tone and photo style)</span></label>
+      <input type="file" id="brandFiles" multiple accept=".pdf,.doc,.docx,image/*">
+      <p class="small muted">Got a current website or a brand guide? Fill in just the name and those, and Claude will fill in the rest for you to check.</p>
+    </div>
     <div id="miss"></div>
     <div class="row"><button class="btn" id="go">Save brief and continue</button>
     <button class="btn ghost" id="eg">Fill in the guide's example</button></div>`;
@@ -98,15 +104,25 @@ function newSite() {
   let warned = false;
   document.getElementById('go').onclick = async () => {
     const miss = markMissing(root); const b = collectBrief(root);
-    const required = miss.filter(m => m.need === 'required');
+    const files = [...document.getElementById('brandFiles').files];
+    const willFill = !!b.website || files.length > 0;
+    const required = miss.filter(m => m.need === 'required' && !(willFill && m.key !== 'name'));
     const box = document.getElementById('miss');
     if (required.length) { box.innerHTML = `<div class="notice err">Please fill in: ${required.map(m => esc(m.label)).join(', ')}.</div>`; return; }
-    if (miss.length && !warned) {
+    if (miss.length && !warned && !willFill) {
       warned = true;
       box.innerHTML = `<div class="notice"><b>Missing information:</b> ${miss.map(m => esc(m.label)).join(', ')}.<br>Claude won't make these up. Fill them in now, or press the button again to continue and add them later.</div>`;
       return;
     }
+    const go = document.getElementById('go'); go.disabled = true; go.textContent = 'Saving…';
     const p = await api('/projects', { method: 'POST', body: { brief: b } });
+    for (const f of files) {
+      go.textContent = `Uploading ${f.name}…`;
+      try { await api(`/projects/${p.slug}/brand?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } }); }
+      catch (e) { alertBox(`${f.name}: ${e.message}`); }
+    }
+    const first = [...(files.length ? ['brand'] : []), ...(b.website ? ['existing'] : [])];
+    if (first.length) await api(`/projects/${p.slug}/run`, { method: 'POST', body: { stages: first } }).catch(e => alertBox(e.message));
     location.hash = `#/site/${p.slug}`;
   };
 }
@@ -116,7 +132,7 @@ async function settingsPage() {
   const s = await api('/settings');
   $app.innerHTML = `
     <h1>Settings</h1>
-    <div class="card"><h2>Photo generator</h2>
+    <div class="card"><h2>Photo generator (Google Nano Banana)</h2>
       <p>When a business has no photos, the app can make matching ones with Google's <b>Nano Banana</b> image model. Claude writes a photo brief from your chosen design (colours, mood, lighting) so every photo looks like one shoot, then checks each result.</p>
       <p class="small muted">Cost: Google charges per photo, paid from your Google account, not your Claude plan. With the recommended model that's roughly 4 to 7 US cents a photo, so a typical site with 8 to 12 photos costs well under 1 US dollar, even with a few redos.</p>
       <ol class="small">
@@ -129,7 +145,23 @@ async function settingsPage() {
       <label for="model">Image model</label>
       <select id="model">${s.models.map(m => `<option value="${esc(m.id)}" ${m.id === s.imageModel ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>
       <div class="row" style="margin-top:14px"><button class="btn" id="save">Save</button>${s.hasKey ? '<button class="btn ghost" id="remove">Remove key</button>' : ''}<span id="msg" class="muted small"></span></div>
+    </div>
+    <div class="card"><h2>Website reader (Firecrawl)</h2>
+      <p>When a business already has a website, Claude uses <b>Firecrawl</b> to read it: services, prices, contact details, opening hours, real testimonials, the logo, colours and photos. It then fills in the brief for you to check.</p>
+      <p class="small muted">Cost: Firecrawl's free plan gives 1,000 credits every month with no card needed. Reading one website uses about 1 credit per page, so roughly 15 to 20 credits a site. That's about 50 websites a month for free. It works without a key too, but with tighter limits.</p>
+      <ol class="small">
+        <li>Sign up free at <a href="https://www.firecrawl.dev/app/api-keys" target="_blank" rel="noopener">firecrawl.dev</a> and copy your API key (it starts with fc-).</li>
+        <li>Paste it below and press Save. It's stored only on this PC.</li>
+      </ol>
+      <label for="fckey">Firecrawl API key ${s.hasFirecrawl ? `<span class="tag ok">saved ${esc(s.firecrawlHint)}</span>` : ''}</label>
+      <input id="fckey" type="password" autocomplete="off" placeholder="${s.hasFirecrawl ? 'Paste a new key to replace the saved one' : 'fc-…'}">
+      <div class="row" style="margin-top:14px"><button class="btn" id="savefc">Save</button>${s.hasFirecrawl ? '<button class="btn ghost" id="removefc">Remove key</button>' : ''}<span id="msgfc" class="muted small"></span></div>
     </div>`;
+  document.getElementById('savefc').onclick = async () => {
+    const k = document.getElementById('fckey').value.trim(); if (!k) return;
+    await api('/settings', { method: 'PUT', body: { firecrawlApiKey: k } }); settingsPage().then(() => { document.getElementById('msgfc').textContent = 'Saved.'; });
+  };
+  const rmfc = document.getElementById('removefc'); if (rmfc) rmfc.onclick = async () => { await api('/settings', { method: 'PUT', body: { firecrawlApiKey: '' } }); settingsPage(); };
   document.getElementById('save').onclick = async () => {
     const body = { imageModel: document.getElementById('model').value };
     const k = document.getElementById('key').value.trim(); if (k) body.geminiApiKey = k;
@@ -185,9 +217,24 @@ function render(p) {
   <div class="layout">
     <div>
       <details class="card" ${p.done.directions ? '' : 'open'} id="briefCard"><summary><b>1. Your brief</b> <span class="muted small">(click to edit)</span></summary>
-        <div id="brief">${briefForm(p.brief)}</div>
+        <div id="brief">${briefForm(p.brief, p.prefilled || {})}</div>
         <div class="row" style="margin-top:14px"><button class="btn small" id="saveBrief">Save brief</button><span class="muted small" id="saved"></span></div>
       </details>
+
+      <div class="card"><h2>Brand guide and current website <span class="muted small">(optional)</span></h2>
+        <p class="muted small">Claude reads these first. A brand guide becomes fixed rules (logo, colours, fonts, tone, photo style). The current website gives real facts: services, prices, contact details, testimonials and photos.</p>
+        <div class="row" style="justify-content:space-between"><b>Brand guide</b>${p.brandMd ? '<span class="tag ok">read</span>' : p.brandFiles.length ? '<span class="tag">not read yet</span>' : ''}</div>
+        <div class="drop" id="bdrop" style="margin-top:6px">Drop the brand guide here (PDF, Word or images) or click to choose${p.brandFiles.length ? `<br><span class="small">${p.brandFiles.map(esc).join(', ')}</span>` : ''}</div>
+        <input type="file" id="bfile" accept=".pdf,.doc,.docx,image/*" multiple hidden>
+        <div class="row" style="margin-top:8px"><button class="btn small ${p.brandMd ? 'ghost' : ''}" data-run="brand" ${busy || !p.brandFiles.length ? 'disabled' : ''}>${p.brandMd ? 'Read it again' : 'Read the brand guide'}</button>
+          ${p.brandMd ? '<a href="#" data-toggle="brandText" class="small">Show what Claude took from it</a>' : ''}</div>
+        ${p.brandMd ? `<pre id="brandText" style="display:none;white-space:pre-wrap;font-size:13px">${esc(p.brandMd)}</pre>` : ''}
+        <div class="row" style="justify-content:space-between;margin-top:16px"><b>Current website</b>${p.currentMd ? '<span class="tag ok">read</span>' : ''}</div>
+        <p class="small" style="margin:4px 0">${p.brief.website ? esc(p.brief.website) : '<span class="muted">Add the address in the brief above, then save.</span>'}</p>
+        <div class="row"><button class="btn small ${p.currentMd ? 'ghost' : ''}" data-run="existing" ${busy || !p.brief.website ? 'disabled' : ''}>${p.currentMd ? 'Read it again' : 'Read the current website'}</button>
+          ${p.currentMd ? '<a href="#" data-toggle="currentText" class="small">Show what Claude found</a>' : ''}</div>
+        ${p.currentMd ? `<pre id="currentText" style="display:none;white-space:pre-wrap;font-size:13px">${esc(p.currentMd)}</pre>` : ''}
+      </div>
 
       <div class="card"><h2>2. Pick a look</h2>
         <p class="muted small">Claude (with the Taste skill) proposes 3 different design directions. You stay the decision maker.</p>
@@ -201,7 +248,7 @@ function render(p) {
           <label for="mix">Or describe a mix <span class="hint">e.g. "Direction 2, but with the palette from 1"</span></label>
           <div class="row" style="flex-wrap:nowrap"><input id="mix"><button class="btn small" id="pickMix" ${busy ? 'disabled' : ''}>Use this</button></div>` : ''}
         ${p.direction ? `<p class="small"><span class="tag ok">chosen</span> Saved to DIRECTION.md. <a href="#" data-showdir>Show it</a></p><pre id="dirText" style="display:none;white-space:pre-wrap;font-size:13px">${esc(p.direction)}</pre>` : ''}
-        <div class="row" style="margin-top:12px"><button class="btn small ${dirs ? 'ghost' : ''}" data-run="directions" ${busy || missingOf(p.brief).some(m => m.need === 'required') ? 'disabled' : ''}>${dirs ? 'Get 3 new directions' : 'Show me 3 directions'}</button></div>
+        <div class="row" style="margin-top:12px"><button class="btn small ${dirs ? 'ghost' : ''}" data-run="directions" ${busy || (missingOf(p.brief).some(m => m.need === 'required') && !(p.brief.website && !p.done.existing) && !(p.brandFiles.length && !p.done.brand)) ? 'disabled' : ''}>${dirs ? 'Get 3 new directions' : 'Show me 3 directions'}</button></div>
       </div>
 
       <div class="card"><h2>3. Build it</h2>
@@ -318,6 +365,21 @@ function wire(p) {
   const st = document.getElementById('stop'); if (st) st.onclick = () => api(`/projects/${current}/stop`, { method: 'POST', body: {} }).then(refresh);
   q('[data-open]').forEach(b => b.onclick = () => api(`/projects/${current}/open`, { method: 'POST', body: { which: b.dataset.open } }));
   q('[data-edit]').forEach(a => a.onclick = e => { e.preventDefault(); const c = document.getElementById('briefCard'); c.open = true; markMissing(document.getElementById('brief')); c.scrollIntoView({ behavior: 'smooth' }); });
+  q('[data-toggle]').forEach(a => a.onclick = e => { e.preventDefault(); const t = document.getElementById(a.dataset.toggle); t.style.display = t.style.display === 'none' ? 'block' : 'none'; });
+  const bdrop = document.getElementById('bdrop'), bfile = document.getElementById('bfile');
+  const bupload = async files => {
+    for (const f of files) {
+      bdrop.textContent = `Adding ${f.name}…`;
+      try { await api(`/projects/${current}/brand?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } }); }
+      catch (e) { alertBox(`${f.name}: ${e.message}`); }
+    }
+    if (files.length) await run({ stage: 'brand' }); else refresh();
+  };
+  bdrop.onclick = () => bfile.click();
+  bfile.onchange = () => bupload([...bfile.files]);
+  bdrop.ondragover = e => { e.preventDefault(); bdrop.classList.add('over'); };
+  bdrop.ondragleave = () => bdrop.classList.remove('over');
+  bdrop.ondrop = e => { e.preventDefault(); bdrop.classList.remove('over'); bupload([...e.dataTransfer.files]); };
   q('[data-showdir]').forEach(a => a.onclick = e => { e.preventDefault(); const t = document.getElementById('dirText'); t.style.display = t.style.display === 'none' ? 'block' : 'none'; });
   document.getElementById('saveBrief').onclick = async () => {
     await api(`/projects/${current}/brief`, { method: 'PUT', body: { brief: collectBrief(document.getElementById('brief')) } });
