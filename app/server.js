@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const { stages, pipelineFor, productMd, contextRules, BRAND_FIELDS } = require('./lib/prompts');
 const settings = require('./lib/settings');
+const { makeZip, listFiles } = require('./lib/zip');
 const MAKE_PHOTO = path.join(__dirname, 'tools', 'make-photo.js');
 const FETCH_SITE = path.join(__dirname, 'tools', 'fetch-site.js');
 
@@ -138,8 +139,10 @@ function projectView(slug) {
   let currentMd = null; try { currentMd = fs.readFileSync(path.join(dir, 'CURRENT-SITE.md'), 'utf8'); } catch {}
   const photos = fs.existsSync(path.join(dir, 'photos')) ? fs.readdirSync(path.join(dir, 'photos')).filter(f => !f.startsWith('.')) : [];
   const job = jobs.get(slug);
+  let chatgptPrompts = []; try { chatgptPrompts = JSON.parse(fs.readFileSync(path.join(dir, 'photos', 'chatgpt-prompts.json'), 'utf8')); } catch {}
   return {
-    ...p, folder: dir, directions, direction, photos, brandFiles, brandMd, currentMd,
+    ...p, folder: dir, directions, direction, photos, brandFiles, brandMd, currentMd, chatgptPrompts,
+    hasHowTo: fs.existsSync(path.join(dir, 'site', 'HOW-TO-HOST.md')),
     hasSite: fs.existsSync(path.join(dir, 'site', 'index.html')),
     running: job ? { stage: job.stage, queue: job.queue, startedAt: job.startedAt } : null,
     previewUrl: p.previewPort ? `http://localhost:${p.previewPort}/` : null,
@@ -410,6 +413,7 @@ const server = http.createServer(async (req, res) => {
       if (queue.some(q => q.stage === 'brand') && !projectView(slug).brandFiles.length) return send(res, 400, { error: 'Upload the brand guide first.' });
       if (!queue.length) return send(res, 400, { error: 'Nothing to run.' });
       if (body.stage === 'genphotos' && !settings.publicView().hasKey) return send(res, 400, { error: 'Add a Google API key on the Settings page first.' });
+      if (body.stage === 'handover' && !projectView(slug).hasSite) return send(res, 400, { error: 'Build the site first.' });
       if (['pick', 'feedback', 'custom'].includes(body.stage) && !(body.extra || '').trim()) return send(res, 400, { error: 'Please type something first.' });
       runQueue(slug, queue);
       return send(res, 200, { started: queue.map(q => q.stage) });
@@ -448,6 +452,24 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(path.join(projDir(slug), 'brand', name), data);
       const p = readProject(slug); if (p.done.brand) { delete p.done.brand; writeProject(p); } // read it again next time
       return send(res, 200, { saved: name });
+    }
+
+    if (action === 'download' && req.method === 'GET') {
+      const siteDir = path.join(projDir(slug), 'site');
+      if (!fs.existsSync(path.join(siteDir, 'index.html'))) return send(res, 404, { error: 'The site has not been built yet.' });
+      const folder = slugify((readProject(slug).brief.name || slug)) + '-website';
+      const files = listFiles(siteDir, siteDir, (rel) => /^(\.|screenshots\/|node_modules\/)/.test(rel) || /(^|\/)\.(DS_Store|git)/.test(rel))
+        .map(f => ({ full: f.full, name: `${folder}/${f.rel}` }));
+      const zip = makeZip(files);
+      fs.mkdirSync(path.join(projDir(slug), 'handover'), { recursive: true });
+      fs.writeFileSync(path.join(projDir(slug), 'handover', folder + '.zip'), zip);
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${folder}.zip"`, 'Content-Length': zip.length });
+      return res.end(zip);
+    }
+
+    if (action === 'prompts' && req.method === 'GET') {
+      try { return send(res, 200, JSON.parse(fs.readFileSync(path.join(projDir(slug), 'photos', 'chatgpt-prompts.json'), 'utf8'))); }
+      catch { return send(res, 200, []); }
     }
 
     if (action === 'open' && req.method === 'POST') {

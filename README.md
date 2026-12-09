@@ -37,6 +37,20 @@ The home page has a **Setup check** that shows a green tick for everything that'
    photos, or type any other instruction.
 5. **Launch.** Open the site folder and drag it onto app.netlify.com/drop.
 
+## Handing a site to the customer
+
+In step 5, pick where the site will be hosted (Netlify, the customer's cPanel/FTP host,
+WordPress hosting, or just the files) and press **Get it ready for the customer**. Claude
+checks the folder works on its own, switches the contact form to Formspree if it won't be
+on Netlify, sets the real domain, and writes `HOW-TO-HOST.md` for the customer inside the
+site folder. **Download site (.zip)** then gives you one file to send them.
+
+## ChatGPT photo prompts
+
+In the brief, choose **Give me ChatGPT prompts to paste** under "Generate photos". Claude
+writes one ready-to-paste prompt per empty photo spot (with the file name, size and an
+ultra-realism block of negatives), shown in the app with **Copy prompt** buttons.
+
 ## Brand guide and current website (optional)
 
 - **Brand guide:** upload the business's brand guide (PDF, Word or images) in the brief.

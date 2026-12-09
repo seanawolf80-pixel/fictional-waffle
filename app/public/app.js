@@ -45,9 +45,17 @@ function briefForm(b = {}, prefilled = {}) {
   ${DIALS.map(d => `<div class="dial"><span>${esc(d.label)} <span class="muted small">${esc(d.hint)}</span></span>
      <input type="range" min="1" max="10" data-k="${d.key}" value="${esc(b[d.key] || d.def)}" oninput="this.nextElementSibling.textContent=this.value"><b>${esc(b[d.key] || d.def)}</b></div>`).join('')}
   <label class="tick"><input type="checkbox" data-k="genPhotos" ${b.genPhotos === false ? '' : 'checked'}>
-    Generate photos if none are supplied <span class="hint">(Claude writes a photo brief that matches your chosen look, and Google's Nano Banana makes the photos. Needs a Google API key in Settings.)</span></label>`;
+    Generate photos if none are supplied <span class="hint">(Claude writes photo prompts that match the business and your chosen look)</span></label>
+  <div class="row small" style="margin:6px 0 0 28px;gap:18px">
+    <label class="tick" style="margin:0;font-weight:400"><input type="radio" name="pm" data-radio="photoMethod" value="nanobanana" ${b.photoMethod !== 'chatgpt' ? 'checked' : ''}> Make them automatically (Google Nano Banana, needs a key)</label>
+    <label class="tick" style="margin:0;font-weight:400"><input type="radio" name="pm" data-radio="photoMethod" value="chatgpt" ${b.photoMethod === 'chatgpt' ? 'checked' : ''}> Give me ChatGPT prompts to paste</label>
+  </div>`;
 }
-const collectBrief = root => Object.fromEntries([...root.querySelectorAll('[data-k]')].map(el => [el.dataset.k, el.type === 'checkbox' ? el.checked : el.value.trim()]));
+const collectBrief = root => {
+  const b = Object.fromEntries([...root.querySelectorAll('[data-k]')].map(el => [el.dataset.k, el.type === 'checkbox' ? el.checked : el.value.trim()]));
+  root.querySelectorAll('[data-radio]:checked').forEach(el => { b[el.dataset.radio] = el.value; });
+  return b;
+};
 function markMissing(root) {
   const b = collectBrief(root); const miss = missingOf(b);
   root.querySelectorAll('[data-k]').forEach(el => el.classList.toggle('missing', miss.some(m => m.key === el.dataset.k)));
@@ -180,6 +188,7 @@ const STEP_INFO = {
   test: 'Claude opens the site in Chrome at desktop and phone size, clicks everything and fixes what breaks, until zero problems.',
   seo: 'Page titles, descriptions, share image, sitemap and business details for Google.',
   photos: 'Puts your own photos in place of the placeholders, cropped, compressed and with alt text.',
+  chatgptprompts: 'Writes a ready-to-paste ChatGPT prompt for each empty photo spot, with the file name and size. Shown below under "Make it yours".',
   genphotos: 'Makes matching photos for any empty spots, in the style of your chosen look. Team and customer photos are left for real ones.',
 };
 
@@ -213,7 +222,7 @@ function render(p) {
       <button class="btn ghost" data-open="folder">Open folder</button></div>
   </div>
   ${miss.length ? `<div class="notice"><b>Missing information:</b> ${miss.map(m => esc(m.label)).join(', ')}. <a href="#" data-edit>Add it to the brief</a> so Claude can use it.</div>` : ''}
-  ${p.brief.genPhotos !== false && !p.photoKey ? '<div class="notice">Photo generation is ticked, but there is no Google API key yet. <a href="#/settings">Add one in Settings</a>, or untick it in the brief.</div>' : ''}
+  ${p.brief.genPhotos !== false && p.brief.photoMethod !== 'chatgpt' && !p.photoKey ? '<div class="notice">Photo generation is ticked, but there is no Google API key yet. <a href="#/settings">Add one in Settings</a>, or untick it in the brief.</div>' : ''}
   <div class="layout">
     <div>
       <details class="card" ${p.done.directions ? '' : 'open'} id="briefCard"><summary><b>1. Your brief</b> <span class="muted small">(click to edit)</span></summary>
@@ -269,7 +278,13 @@ function render(p) {
         <div class="drop" id="drop">Drop photos here or click to choose${p.photos.length ? `<br><span class="small">${p.photos.length} photo${p.photos.length === 1 ? '' : 's'} added: ${p.photos.slice(0, 6).map(esc).join(', ')}${p.photos.length > 6 ? '…' : ''}</span>` : ''}</div>
         <input type="file" id="file" accept="image/*" multiple hidden>
         <div class="row" style="margin-top:8px"><button class="btn small" data-run="photos" ${busy || !p.hasSite || !p.photos.length ? 'disabled' : ''}>Put my photos in the site</button>
-          <button class="btn small ghost" data-run="genphotos" ${busy || !p.hasSite || !p.photoKey ? 'disabled' : ''}>Generate photos for empty spots</button></div>
+          <button class="btn small ghost" data-run="genphotos" ${busy || !p.hasSite || !p.photoKey ? 'disabled' : ''}>Generate photos for empty spots</button>
+          <button class="btn small ghost" data-run="chatgptprompts" ${busy || !p.hasSite ? 'disabled' : ''}>Write ChatGPT photo prompts</button></div>
+        ${p.chatgptPrompts && p.chatgptPrompts.length ? `<div style="margin-top:12px"><b>ChatGPT photo prompts</b>
+          <p class="small muted" style="margin:2px 0 8px">Paste one at a time into ChatGPT, download the photo, save it with the file name shown, then drop them all in the box above and press "Put my photos in the site".</p>
+          ${p.chatgptPrompts.map((c, i) => `<div class="dir" style="margin-bottom:8px"><div class="row" style="justify-content:space-between"><b>${esc(c.file)}</b><span class="small muted">${esc(c.where || '')} · ${esc(c.size || '')} ${esc(c.shape || '')}</span></div>
+            <pre id="cp${i}" style="white-space:pre-wrap;font-size:13px;max-height:160px;overflow:auto;margin:6px 0">${esc(c.prompt)}</pre>
+            <div><button class="btn small" data-copy="cp${i}">Copy prompt</button></div></div>`).join('')}</div>` : ''}
 
         <label for="custom">Anything else <span class="hint">type any instruction for Claude</span></label>
         <textarea id="custom" placeholder="Add a pricing table with three plans…"></textarea>
@@ -285,6 +300,20 @@ function render(p) {
           <li>Fill in your own contact form on the live link. Messages show up under Forms in Netlify, where you can turn on email notifications.</li>
           <li>Changed something? Drag the site folder onto the Deploys page again.</li>
         </ol>
+        <h3 style="margin-top:18px">Hand it over to the customer</h3>
+        <p class="small muted" style="margin-top:0">Claude checks the site works on its own, sets up the contact form for where it will be hosted, and writes a plain-English HOW-TO-HOST guide for the customer inside the site folder. Then download the zip and send it.</p>
+        <label for="host">Where will it be hosted?</label>
+        <select id="host">
+          <option>Netlify (free)</option>
+          <option>The customer's existing web host (cPanel or FTP)</option>
+          <option>The customer's WordPress hosting</option>
+          <option>Not sure yet, just give them the files</option>
+        </select>
+        <div class="row" style="margin-top:10px">
+          <button class="btn small" id="handover" ${busy || !p.hasSite ? 'disabled' : ''}>${p.done.handover ? 'Get it ready again' : 'Get it ready for the customer'}</button>
+          ${p.hasSite ? `<a class="btn small ${p.done.handover ? '' : 'ghost'}" href="/api/projects/${esc(p.slug)}/download">Download site (.zip)</a>` : ''}
+          ${p.done.handover ? '<span class="tag ok">ready</span>' : ''}
+        </div>
         <p class="small muted">Own domain? Send Claude: <i>"Walk me step by step through connecting my domain ${esc(p.brief.domain || '[yourdomain.com]')} to my Netlify site."</i></p>
       </div>
     </div>
@@ -334,7 +363,7 @@ function connect(slug) {
 async function refresh() {
   if (!current) return;
   // Keep what the person is typing.
-  const keep = {}; ['fb', 'custom', 'mix'].forEach(id => { const el = document.getElementById(id); if (el) keep[id] = el.value; });
+  const keep = {}; ['fb', 'custom', 'mix', 'host'].forEach(id => { const el = document.getElementById(id); if (el) keep[id] = el.value; });
   const open = document.getElementById('briefCard')?.open;
   const p = await api(`/projects/${current}`);
   const y = scrollY; render(p); scrollTo(0, y);
@@ -361,6 +390,8 @@ function wire(p) {
   });
   const pm = document.getElementById('pickMix'); if (pm) pm.onclick = () => run({ stage: 'pick', extra: document.getElementById('mix').value });
   q('[data-extra]').forEach(b => b.onclick = () => run({ stage: b.dataset.extra, extra: document.getElementById(b.dataset.src).value }));
+  q('[data-copy]').forEach(b => b.onclick = async () => { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy prompt'; }, 1500); });
+  const ho = document.getElementById('handover'); if (ho) ho.onclick = () => run({ stage: 'handover', extra: document.getElementById('host').value });
   const ap = document.getElementById('autopilot'); if (ap) ap.onclick = () => run({ pipeline: true });
   const st = document.getElementById('stop'); if (st) st.onclick = () => api(`/projects/${current}/stop`, { method: 'POST', body: {} }).then(refresh);
   q('[data-open]').forEach(b => b.onclick = () => api(`/projects/${current}/open`, { method: 'POST', body: { which: b.dataset.open } }));

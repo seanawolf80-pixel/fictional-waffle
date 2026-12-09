@@ -185,7 +185,7 @@ First read the photo guide at "${ctx.photoGuide}" and follow it exactly. Then:
 2. Write the photo style guide (guide Pass 1) and the shot list (guide Pass 2) to photos/generated/STYLE.md.
 3. Find every image placeholder in the site folder and its labeled size. Skip any that already use a real photo, and skip logos, icons and diagrams.
 4. Do NOT generate photos that pretend to show specific real people from the business (team headshots, the owner, named staff, customer testimonial portraits) or real results (before/after shots). Leave those placeholders as they are and list them for me.
-5. For each remaining placeholder, write the prompt in the guide's Pass 3 structure, then make it (pick the aspect ratio closest to the placeholder, then crop):
+5. For each remaining placeholder, write the prompt in the guide's Pass 3 structure, ending with the guide's ultra-realism block, then make it (pick the aspect ratio closest to the placeholder, then crop):
    node "${ctx.makePhoto}" --aspect 16:9 --out photos/generated/NAME.png --prompt "THE FULL STRUCTURED PROMPT"
    Allowed aspect ratios: 1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9. Run them one at a time. If the command reports an error about the API key or billing, stop and tell me exactly what it said.
 6. Open each photo and run the guide's five checks (right business, right customer, right look, clean, honest). If it fails, improve the prompt and try again, at most twice. Then look at all the photos side by side and redo any that doesn't match the set.
@@ -193,6 +193,42 @@ First read the photo guide at "${ctx.photoGuide}" and follow it exactly. Then:
 8. Save every final prompt in photos/generated/PROMPTS.md, next to the file it made.
 
 Then tell me how many photos you made, any you gave up on, and which placeholders still need a real photo. ${COMMIT}`,
+  },
+  chatgptprompts: {
+    title: 'Write ChatGPT photo prompts',
+    prompt: (b, extra, ctx) => `I want to make the photos for this site myself in ChatGPT. Write me ready-to-paste ChatGPT prompts for every empty photo spot, so the photos suit this business and match the design.
+
+First read the photo guide at "${ctx.photoGuide}" and follow its Pass 1, Pass 2 and checks.
+
+1. Read DIRECTION.md, PRODUCT.md and the site's copy. Work out what this business physically does day to day: ${b.business ? `"${b.business}"` : 'see PRODUCT.md'}${b.audience ? `, for "${b.audience}"` : ''}${b.address ? `, located at "${b.address}"` : ''}.
+2. Write (or reuse) the photo style guide and shot list in photos/generated/STYLE.md.
+3. Find every image placeholder in the site folder: its file name in the HTML (if there is none yet, give it a short clear name and point the placeholder at images/NAME.jpg), its exact size in pixels, its shape, and which page and section it's on.
+4. Skip spots that must be real (team headshots, the owner, named staff, customer portraits, the real premises, before/after results). List them separately as "needs a real photo".
+5. For each other spot, write one self-contained ChatGPT prompt in plain English that someone can paste with no other context. Start it with "Create a tall portrait photo" / "Create a wide landscape photo" / "Create a square photo" and the shape (for example 4:5, will be cropped to 1200 x 1500 px). Then the guide's Pass 3 content as short paragraphs: scene, setting, composition (with the calm space for text), light and colour with the palette described in words, mood, and an "Avoid:" line with the scene-specific negatives. End every prompt with the guide's full ultra-realism block (the "Realism:" and "Avoid:" lines), word for word, so the photos look like real unretouched photographs. No hex codes in the prompt; describe colours in words.
+6. Write photos/CHATGPT-PROMPTS.md: a short how-to at the top (paste one prompt at a time, download, save with the file name shown, drop them all into "Your real photos" in the app and press "Put my photos in the site"; ChatGPT can't make every shape exactly, which is fine because the app crops), then each prompt in a code block under a heading with the file name, page and section. Then the "needs a real photo" list.
+7. Also write photos/chatgpt-prompts.json: an array of {"file": "hero.jpg", "where": "Home page, top", "size": "1200 x 1500", "shape": "4:5 portrait", "prompt": "..."} for the same prompts, so the app can show them with copy buttons.
+
+Don't make any images yourself. Tell me how many prompts you wrote and which spots need real photos. ${COMMIT}`,
+  },
+  handover: {
+    title: 'Get it ready for the customer',
+    prompt: (b, extra, ctx) => `The site is finished. Get it ready to hand over to the customer. Where it will be hosted: ${extra || 'Netlify (free)'}.
+
+1. Check the site folder is complete and self-contained: every page, image, font and script is inside it and every link works offline from the folder (no links to this computer, localhost or files outside the site folder). Remove anything that's only for testing (screenshots, worst-case content, notes).
+2. Domain: ${b.domain ? `the website address is ${b.domain}. Make sure sitemap.xml, robots.txt, canonical links and share-image links use https://${String(b.domain).replace(/^https?:\/\//, '').replace(/\/$/, '')}.` : 'no website address is known yet. Leave https://example.com in sitemap.xml and robots.txt and list it as a to-do.'}
+3. Contact form: the form currently uses Netlify Forms, which only works when the site is hosted on Netlify.
+   - If the hosting above is Netlify, keep it.
+   - Otherwise switch the form so it works on any host: use Formspree (action="https://formspree.io/f/FORM_ID", method POST, keep the same fields, keep the thank-you page via a hidden _next field). Put a clearly marked FORM_ID placeholder and explain in the guide how to get one free at formspree.io. Keep a visible email and phone link next to the form as a backup.
+4. Write HOW-TO-HOST.md inside the site folder (it's for the customer, not a developer: short, friendly, plain words, numbered steps) covering:
+   - What's in the folder and that it needs no special software.
+   - Step-by-step hosting for the hosting choice above. For Netlify: app.netlify.com/drop, drag the folder in, turn on form detection and upload again, connect their domain. For a normal web host with cPanel or FTP: upload the contents of the folder into public_html (or the folder the host says), keep the folder structure, then visit the domain. For WordPress hosting: explain that this is a separate site, and the simplest route is Netlify or a subdomain, or ask the host to serve the folder as a static site.
+   - How to point their domain at it, in general terms, and that changes can take up to 48 hours.
+   - How the contact form sends messages and how to test it.
+   - A short "before you go live" checklist: real photos in place of any marked stand-ins, the business details correct, any [Sample] text replaced, the to-dos above.
+   - How to make small changes later (edit text in the .html files with any text editor) and that they can ask for help.
+5. Make a final check with Playwright that every page still loads at ${ctx.previewUrl} with no console errors.
+
+Then tell me in plain words what you changed, anything still to do before it goes live, and what I should tell the customer. ${COMMIT}`,
   },
   feedback: {
     title: 'Fix what you don\'t like',
@@ -221,7 +257,7 @@ const PIPELINE = ['build', 'review', 'motion', 'test', 'seo'];
 function pipelineFor(brief, hasPhotos) {
   const extra = [];
   if (hasPhotos) extra.push('photos');
-  if (brief.genPhotos !== false && brief.genPhotos !== 'false') extra.push('genphotos');
+  if (brief.genPhotos !== false && brief.genPhotos !== 'false') extra.push(brief.photoMethod === 'chatgpt' ? 'chatgptprompts' : 'genphotos');
   return ['build', ...extra, 'review', 'motion', 'test', 'seo'];
 }
 
@@ -287,7 +323,7 @@ IMPORTANT: this business has its own brand guide, summarised in BRAND.md (logo f
   if (stage === 'pick') return `
 
 The direction must stay inside the brand guide in BRAND.md. Note in DIRECTION.md that BRAND.md wins wherever the two disagree.`;
-  if (stage === 'genphotos' || stage === 'photos') return `
+  if (stage === 'genphotos' || stage === 'photos' || stage === 'chatgptprompts') return `
 
 BRAND.md has the business's own photo and image style. It overrides the photo guide wherever they differ, and the brand's colours should show up naturally in the photos.`;
   return `

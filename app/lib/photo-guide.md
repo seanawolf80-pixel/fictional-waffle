@@ -31,7 +31,17 @@ Light: [from the style guide]
 Colour: [how the palette shows up in the scene, from the style guide]
 Mood: [three words from the direction]
 Style: realistic editorial photograph, [camera feel from the style guide], natural skin texture, true-to-life materials
-Avoid: text, letters, signage, logos, brand names, watermarks, stock-photo smiles, posed groups, perfect symmetry, plastic skin, extra fingers, warped tools, [the brief's vibe to avoid]
+Avoid: [scene-specific things to avoid, plus the brief's vibe to avoid]
+[then the ultra-realism block below]
+```
+
+## Ultra-realism block (add to the end of every prompt)
+
+Image models (Nano Banana and ChatGPT) don't have a separate "negative prompt" box, so the negatives go in the prompt itself, as a "Realism" line and a long "Avoid" line. Add both to every prompt, after the scene-specific avoid items:
+
+```
+Realism: shot on a full-frame camera with a 35mm or 50mm prime lens at f/2, available light only, true-to-life colour, natural skin with visible pores, fine lines and small imperfections, real fabric texture and creases, slight natural asymmetry, everyday wear on surfaces, believable clutter kept minimal, subtle film grain, looks like an unretouched frame from a professional editorial shoot.
+Avoid: CGI, 3D render, illustration, painting, cartoon, anime, digital art, AI-generated look, airbrushed or waxy skin, plastic skin, doll-like faces, uncanny eyes, overly perfect teeth, extra or missing fingers, fused or distorted hands, warped or melted objects, impossible reflections, duplicated objects, garbled text, letters, signage, logos, watermarks, HDR, oversaturated colours, oversharpening, heavy vignette, lens-flare overkill, glossy studio lighting, seamless studio backdrop, stock-photo poses or smiles, perfect symmetry, everything spotless and new.
 ```
 
 ## Checks before a photo is used
