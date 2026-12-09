@@ -233,6 +233,31 @@ First read the photo guide at "${ctx.photoGuide}" and follow its Pass 1, Pass 2 
 
 Don't make any images yourself. Tell me how many prompts you wrote and which spots need real photos. ${COMMIT}`,
   },
+  understand: {
+    title: 'Get to know the site',
+    prompt: (b, extra, ctx) => `This is a website the owner already made, and it is live. The files are in the site folder. We're going to improve it with the same agency process used for new sites, without losing what makes it theirs. First, get to know it. Don't change anything in the site folder in this step.
+
+1. Open every page with Playwright at ${ctx.previewUrl} and take "before" screenshots of each page at 1440px wide and at 375px wide (full page). Save them as screenshots/before/PAGE-desktop.png and screenshots/before/PAGE-phone.png, where PAGE is the page's file name without .html (for example index, about, services). Also list any console errors, broken links and broken images you notice.
+2. Write PRODUCT.md (replace the starter one): what the business is, who the site is for, what visitors should do, contact details, and anything else the site says, using only the site's real content.
+3. Write DIRECTION.md: the site's existing design system, so every later step stays consistent with it: fonts (and where they load from), every colour with its hex code and job (background, text, accent, buttons), spacing and layout style, button and card styles, image style, and the current motion. Add a "Keep" list (what's good and recognisable: the logo, brand colours, voice, the overall look) and an "Improve" list (the weakest things, most important first).
+4. Write existing-brief.json with any of these keys the site clearly answers: ${BRAND_FIELDS.map(f => `"${f}"`).join(', ')}. Leave out the ones it doesn't.
+5. Write AUDIT.md for the owner, in plain words: a score out of 10 for design, phone experience, speed, accessibility and SEO, then the top 10 improvements in order of impact.
+
+Business details from the brief, if any:
+${details(b)}
+
+Then tell me in plain words what the site is, what's already good, and the top 5 things you'll improve. ${COMMIT}`,
+  },
+  compare: {
+    title: 'Before and after',
+    prompt: (b, extra, ctx) => `The improvements are done. Show the owner what changed.
+
+1. Open every page with Playwright at ${ctx.previewUrl} and take "after" screenshots exactly like the "before" ones: screenshots/after/PAGE-desktop.png and screenshots/after/PAGE-phone.png (full page, 1440px and 375px wide, same file names as in screenshots/before). If a page is new, it only gets an after screenshot.
+2. Check that every page that existed before still exists at the same address, so links from Google and elsewhere keep working. If one is missing, put it back or add a redirect in a _redirects file in the site folder (Netlify format) and say so.
+3. Write CHANGES.md for the owner, in plain words: a short summary, then each page with what changed and why it's better, then the scores from AUDIT.md before and now. Keep it short and specific.
+
+Then give me the 5 biggest improvements in one line each. ${COMMIT}`,
+  },
   shop: {
     title: 'Add the shop',
     prompt: (b, extra, ctx) => {
@@ -283,7 +308,9 @@ Tell me in plain words what you built and every placeholder that still needs a r
   },
   handover: {
     title: 'Get it ready for the customer',
-    prompt: (b, extra, ctx) => `The site is finished. Get it ready to hand over to the customer. Where it will be hosted: ${extra || 'Netlify (free)'}.
+    prompt: (b, extra, ctx) => `The site is finished. Get it ready to hand over to the customer. Where it will be hosted: ${extra || 'Netlify (free)'}.${ctx.live ? `
+
+The site is ALREADY LIVE on Netlify at ${ctx.live} (published from this app). In HOW-TO-HOST.md, start by saying it's live at that link and nothing needs uploading. Then the Netlify upload steps become an optional section: how to move it into the customer's own Netlify account if they want to own it (ask us to transfer the site from our Netlify team, or create their own free account and drag the folder in at app.netlify.com/drop, then connect the domain there).` : ''}
 
 1. Check the site folder is complete and self-contained: every page, image, font and script is inside it and every link works offline from the folder (no links to this computer, localhost or files outside the site folder). Remove anything that's only for testing (screenshots, worst-case content, notes).
 2. Domain: ${b.domain ? `the website address is ${b.domain}. Make sure sitemap.xml, robots.txt, canonical links and share-image links use https://${String(b.domain).replace(/^https?:\/\//, '').replace(/\/$/, '')}.` : 'no website address is known yet. Leave https://example.com in sitemap.xml and robots.txt and list it as a to-do.'}
@@ -325,7 +352,8 @@ const PIPELINE = ['build', 'review', 'motion', 'test', 'seo'];
 
 // The steps for one site: real photos and generated photos go in right after the build,
 // so the designer review and tests see the finished pictures.
-function pipelineFor(brief, hasPhotos) {
+function pipelineFor(brief, hasPhotos, mode) {
+  if (mode === 'improve') return ['understand', ...(hasPhotos ? ['photos'] : []), 'review', 'motion', 'test', 'seo', 'compare'];
   const extra = [];
   if (hasPhotos) extra.push('photos');
   if (brief.genPhotos !== false && brief.genPhotos !== 'false') extra.push(brief.photoMethod === 'chatgpt' ? 'chatgptprompts' : 'genphotos');
@@ -387,7 +415,15 @@ function contextRules(stage, has) {
   let out = has.brand ? brandRules(stage) : '';
   if (has.current) out += currentRules(stage, has.brand);
   if (has.shop) out += shopRules(stage);
+  if (has.improve) out += improveRules(stage);
   return out;
+}
+
+function improveRules(stage) {
+  if (['understand', 'compare'].includes(stage)) return '';
+  return `
+
+EXISTING LIVE SITE: the owner made this site and it's already online. Improve it; don't replace it. Keep the logo, brand colours, voice, content and the overall look recognisable (see the "Keep" list in DIRECTION.md) unless I ask for a redesign. Never rename, move or delete a page, because live links and Google point at them. Never remove the owner's real content, prices or contact details. If a change would be big, do the smaller version and mention the bigger idea to me instead.`;
 }
 
 function shopRules(stage) {

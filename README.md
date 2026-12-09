@@ -59,6 +59,15 @@ How customers pay:
 
 Product photos are never generated, because they must show the real products. They're listed as "needs a real photo".
 
+## Improving a site that's already live
+
+On the home page, choose **Improve a site I already made** and paste the site's link. If the site is on your Netlify account (with a token saved in Settings), the app downloads its exact files, and **Update live site** publishes back to that same site. Otherwise it copies the pages, styles and images from the live address. This works for plain HTML sites, but not for Wix, Squarespace or WordPress. You can also bring a site in from a folder on this PC.
+
+The original is saved as a restore point straight away, and **Go back to the original** puts it back at any time. Claude then runs these steps:
+1. **Get to know the site:** takes "before" screenshots and writes down the existing look, so changes stay on brand. It also writes an audit with a top 10 list of improvements.
+2. Designer review, motion pass, test loop and SEO. These are the same steps as a new site, but Claude improves the site rather than replacing it, and never renames or removes pages.
+3. **Before and after:** takes matching "after" screenshots, checks every old page still works at the same address, and writes CHANGES.md.
+
 ## Publishing in one click (Netlify)
 
 One-time setup: in Settings, paste a free Netlify access token (Netlify > Applications > New access token). After that, step 5 has a **Publish to Netlify** button. It creates the Netlify site, switches on the contact form, uploads the site folder and shows the live link. After changes, the same button reads **Update live site**. **Connect a domain** adds the customer's domain to the Netlify site and shows the two DNS records to add where the domain was bought. The drag-and-drop steps are still there under "Do it by hand".

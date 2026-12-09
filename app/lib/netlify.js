@@ -34,9 +34,10 @@ async function ensureSite(token, saved, wantedName) {
 }
 
 // zipFor(liveUrl) builds the upload, so placeholder addresses can point at the real one.
-async function publish(token, saved, wantedName, zipFor, onStep = () => {}) {
+async function publish(token, saved, wantedName, zipFor, onStep = () => {}, onSite = () => {}) {
   onStep('Setting up the site on Netlify…');
   const site = await ensureSite(token, saved, wantedName);
+  onSite(site); // remember it straight away, so a failed upload never makes a second site next time
   onStep('Uploading the website…');
   const live = site.domain ? `https://${site.domain}` : site.url;
   let deploy = await call(token, 'POST', `/sites/${site.siteId}/deploys`, zipFor(live), 'application/zip');
@@ -56,4 +57,33 @@ async function connectDomain(token, siteId, domain) {
   return view(await call(token, 'PATCH', `/sites/${siteId}`, { custom_domain: d, domain_aliases: [`www.${d}`] }));
 }
 
-module.exports = { publish, connectDomain };
+async function listSites(token) {
+  const out = [];
+  for (let page = 1; page <= 5; page++) {
+    const batch = await call(token, 'GET', `/sites?filter=all&per_page=100&page=${page}`);
+    out.push(...batch.map(view)); if (batch.length < 100) break;
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Downloads every file of a Netlify site's live version into outDir.
+async function downloadSite(token, siteId, outDir, onStep = () => {}) {
+  const site = view(await call(token, 'GET', `/sites/${siteId}`));
+  const files = await call(token, 'GET', `/sites/${siteId}/files`);
+  const fs = require('fs'); const path = require('path');
+  let n = 0;
+  for (const f of files) {
+    const rel = String(f.path || f.id || '').replace(/^\/+/, '').split('/').filter(x => x && x !== '..' && x !== '.').join('/');
+    if (!rel) continue;
+    const res = await fetch(`${BASE}/sites/${siteId}/files/${rel.split('/').map(encodeURIComponent).join('/')}`,
+      { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/vnd.bitballoon.v1.raw' } });
+    if (!res.ok) continue;
+    const target = path.join(outDir, ...rel.split('/'));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, Buffer.from(await res.arrayBuffer()));
+    if (++n % 10 === 0) onStep(`Downloaded ${n} of ${files.length} files…`);
+  }
+  return { site, files: n };
+}
+
+module.exports = { publish, connectDomain, listSites, downloadSite };

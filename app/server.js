@@ -11,6 +11,7 @@ const { stages, pipelineFor, productMd, contextRules, BRAND_FIELDS, needsShop } 
 const settings = require('./lib/settings');
 const { makeZip, listFiles } = require('./lib/zip');
 const netlify = require('./lib/netlify');
+const { mirror } = require('./lib/mirror');
 // Files in the site folder that never go to the customer or the web.
 const siteSkip = rel => /^(\.|screenshots\/|node_modules\/)/.test(rel) || /(^|\/)\.(DS_Store|git)/.test(rel);
 const MAKE_PHOTO = path.join(__dirname, 'tools', 'make-photo.js');
@@ -154,8 +155,10 @@ function projectView(slug) {
     hasSite: fs.existsSync(path.join(dir, 'site', 'index.html')),
     running: job ? { stage: job.stage, queue: job.queue, startedAt: job.startedAt } : null,
     previewUrl: p.previewPort ? `http://localhost:${p.previewPort}/` : null,
-    stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.title])),
-    pipeline: pipelineFor(p.brief, photos.length > 0),
+    stages: { ...Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.title])), import: 'Bring the site in' },
+    shots: listShots(dir),
+    auditMd: readText(path.join(dir, 'AUDIT.md')), changesMd: readText(path.join(dir, 'CHANGES.md')),
+    pipeline: pipelineFor(p.brief, photos.length > 0, p.mode),
     photoKey: settings.publicView().hasKey,
     hasNetlify: settings.publicView().hasNetlify,
     siteChangedAt: p.netlify && fs.existsSync(path.join(dir, 'site')) ? new Date(Math.max(0, ...listFiles(path.join(dir, 'site'), path.join(dir, 'site'), siteSkip).map(f => fs.statSync(f.full).mtimeMs))).toISOString() : null,
@@ -164,6 +167,7 @@ function projectView(slug) {
 
 // ---------- previews (one small web server per site, so links work like on Netlify) ----------
 const previews = new Map();
+const publishing = new Set();
 function ensurePreview(p) {
   if (previews.has(p.slug)) return Promise.resolve(previews.get(p.slug).port);
   const root = path.join(projDir(p.slug), 'site');
@@ -239,8 +243,8 @@ function runOnce(slug, stageKey, extra) {
     const guideCopy = path.join(projDir(slug), '.app', 'photo-guide.md');
     fs.mkdirSync(path.dirname(guideCopy), { recursive: true });
     fs.copyFileSync(path.join(__dirname, 'lib', 'photo-guide.md'), guideCopy);
-    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE, seoCheck: SEO_CHECK };
-    const has = { brand: fs.existsSync(path.join(projDir(slug), 'BRAND.md')), current: fs.existsSync(path.join(projDir(slug), 'CURRENT-SITE.md')), shop: needsShop(p.brief) };
+    const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE, seoCheck: SEO_CHECK, live: p.netlify && p.netlify.url ? (p.netlify.domain ? `https://${p.netlify.domain}` : p.netlify.url) : '' };
+    const has = { brand: fs.existsSync(path.join(projDir(slug), 'BRAND.md')), current: fs.existsSync(path.join(projDir(slug), 'CURRENT-SITE.md')), shop: needsShop(p.brief), improve: p.mode === 'improve' };
     const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx) + contextRules(stageKey, has);
     if (!claudeBin) claudeBin = await findClaude();
     if (!claudeBin) { emit(slug, { kind: 'error', text: 'Claude Code was not found on this computer. See the setup steps in the README.' }); return resolve(false); }
@@ -296,6 +300,7 @@ function runOnce(slug, stageKey, extra) {
         const q = readProject(slug); q.done[stageKey] = new Date().toISOString(); writeProject(q);
         if (stageKey === 'brand') prefill(slug, 'brand-brief.json', 'brand guide');
         if (stageKey === 'existing') prefill(slug, 'existing-brief.json', 'current website');
+        if (stageKey === 'understand') prefill(slug, 'existing-brief.json', 'your site');
       }
       resolve(ok);
     });
@@ -315,6 +320,87 @@ function prefill(slug, file, source) {
   writeProject(p);
   if (!p.done.pick) fs.writeFileSync(path.join(projDir(slug), 'PRODUCT.md'), productMd(p.brief));
   emit(slug, { kind: 'info', text: filled.length ? `Filled in from the ${source}: ${filled.join(', ')}. Please check them in the brief.` : `Nothing new to fill in from the ${source}.` });
+}
+
+
+// ---------- improving a site that's already live ----------
+const readText = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+function listShots(dir) {
+  const read = sub => { try { return fs.readdirSync(path.join(dir, 'screenshots', sub)).filter(f => /\.png$/i.test(f)); } catch { return []; } };
+  const before = read('before'), after = read('after');
+  return [...new Set([...before, ...after])].sort((a, b) => (b.startsWith('index-') - a.startsWith('index-')) || a.localeCompare(b))
+    .map(f => ({ name: f.replace(/\.png$/i, ''), before: before.includes(f), after: after.includes(f) }));
+}
+
+const git = (dir, args) => new Promise(r => execFile('git', args, { cwd: dir, windowsHide: true, maxBuffer: 20 * 1024 * 1024 }, (err, out, errOut) => r({ ok: !err, out: String(out || '') + String(errOut || '') })));
+
+// Find the folder that actually holds the website inside what the user pointed at.
+function findSiteRoot(dir) {
+  if (fs.existsSync(path.join(dir, 'index.html'))) return dir;
+  for (const sub of ['site', 'dist', 'public', 'build', 'out', '_site', 'docs', 'www']) if (fs.existsSync(path.join(dir, sub, 'index.html'))) return path.join(dir, sub);
+  return null;
+}
+
+function copySite(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    if (['.git', 'node_modules', '.netlify', '.DS_Store'].includes(e.name)) continue;
+    const a = path.join(src, e.name), b = path.join(dst, e.name);
+    if (e.isDirectory()) copySite(a, b); else if (e.isFile()) fs.copyFileSync(a, b);
+  }
+}
+
+// If a link is one of the user's own Netlify sites, use its exact files instead of copying it from the web.
+async function netlifyIdFor(link) {
+  const token = settings.netlifyToken(); if (!token) return null;
+  let host; try { host = new URL(/^https?:\/\//i.test(link) ? link : `https://${link}`).host.replace(/^www\./, ''); } catch { return null; }
+  try {
+    const sites = await netlify.listSites(token);
+    const hit = sites.find(x => [x.domain, x.url && new URL(x.url).host, `${x.name}.netlify.app`].filter(Boolean).map(h => h.replace(/^www\./, '')).includes(host));
+    return hit ? hit.siteId : null;
+  } catch { return null; }
+}
+
+async function startImport(slug, src) {
+  const job = { stage: 'import', queue: ['understand'], startedAt: new Date().toISOString(), stopped: false };
+  jobs.set(slug, job);
+  if (src.from === 'url') { const id = await netlifyIdFor(src.value); if (id) src = { from: 'netlify', value: id, link: src.value }; }
+  const dir = projDir(slug), siteDir = path.join(dir, 'site');
+  const say = text => emit(slug, { kind: 'info', text });
+  emit(slug, { kind: 'stage', stage: 'import', title: 'Bring the site in' });
+  let ok = false;
+  try {
+    if (src.from === 'folder') {
+      const root = findSiteRoot(path.resolve(String(src.value || '').trim().replace(/^"|"$/g, '')));
+      if (!root) throw new Error('No index.html found in that folder (or in a site, dist, public or build folder inside it).');
+      if (path.resolve(root).startsWith(path.resolve(dir))) throw new Error('Pick the folder where the website is now, not this app\'s copy.');
+      say(`Copying the site from ${root}…`); copySite(root, siteDir);
+    } else if (src.from === 'url') {
+      say(`Copying the live site from ${src.value}…`);
+      const r = await mirror(src.value, siteDir, say); say(`Copied ${r.pages} pages and ${r.files - r.pages} other files.`);
+      const p = readProject(slug); p.brief.website = p.brief.website || String(src.value); writeProject(p);
+    } else if (src.from === 'netlify') {
+      const token = settings.netlifyToken(); if (!token) throw new Error('Add a Netlify access token in Settings first.');
+      say('Downloading the site from Netlify…');
+      const r = await netlify.downloadSite(token, String(src.value), siteDir, say);
+      if (!fs.existsSync(path.join(siteDir, 'index.html'))) throw new Error('That Netlify site has no index.html. Sites built with a framework need to be brought in from their project folder instead.');
+      const p = readProject(slug); p.netlify = { ...r.site, publishedAt: new Date().toISOString() }; p.brief.website = p.brief.website || src.link || (r.site.domain ? `https://${r.site.domain}` : r.site.url); writeProject(p);
+      say(`Downloaded ${r.files} files. Publishing will update this same Netlify site.`);
+    } else throw new Error('Choose where the site is.');
+    // The save point: the original, exactly as it came in.
+    await git(dir, ['add', '-A']);
+    await git(dir, ['commit', '-q', '-m', 'Original site, as it was before any changes (save point)']);
+    await git(dir, ['tag', '-f', 'original']);
+    const p = readProject(slug); const now = new Date().toISOString();
+    p.done = { ...p.done, import: now, pick: now, build: now }; writeProject(p);
+    emit(slug, { kind: 'done', text: 'Bring the site in: finished. The original is saved, so you can always go back to it.' });
+    ok = true;
+  } catch (e) {
+    emit(slug, { kind: 'error', text: e.message });
+  } finally {
+    jobs.delete(slug); emit(slug, { kind: 'idle' });
+  }
+  if (ok && !job.stopped) runQueue(slug, [{ stage: 'understand' }]);
 }
 
 async function runQueue(slug, queue) {
@@ -390,6 +476,24 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, list);
       }
       if (req.method === 'POST') { const { brief } = await readJson(req); return send(res, 200, await createProject(brief || {})); }
+    }
+
+    if (parts[1] === 'import' && req.method === 'POST') {
+      const { from, value } = await readJson(req); let name;
+      if (!['folder', 'url', 'netlify'].includes(from) || !String(value || '').trim()) return send(res, 400, { error: 'Paste the website link first.' });
+      if (from === 'url') { try { name = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`).host.replace(/^www\./, ''); } catch { return send(res, 400, { error: 'That doesn\'t look like a website link.' }); } }
+      else name = path.basename(String(value).trim().replace(/[\\/"]+$/, '').replace(/^"/, '')) || 'my-site';
+      const d = settings.publicView().defaults;
+      const p = await createProject({ name: String(name).trim(), variance: d.variance, motion: d.motion, density: d.density, genPhotos: false, photoMethod: d.photoMethod });
+      p.mode = 'improve'; writeProject(p);
+      fs.writeFileSync(path.join(projDir(p.slug), 'CLAUDE.md'), `# ${p.brief.name}\n\nThis folder holds a website the owner already made and published, brought in to be improved with the $10K Website Kit process.\n- The website files are in the site folder. Keep it working as plain files that can be uploaded as-is.\n- DIRECTION.md describes the site's existing design system and PRODUCT.md says who it's for. Improve the site; don't replace it.\n- Never rename, move or delete pages: the site is live and links point at them.\n- Only work inside this folder.\n`);
+      startImport(p.slug, { from, value });
+      return send(res, 200, { slug: p.slug });
+    }
+
+    if (parts[1] === 'netlify-sites' && req.method === 'GET') {
+      const token = settings.netlifyToken(); if (!token) return send(res, 400, { error: 'Add a Netlify access token in Settings first.' });
+      try { return send(res, 200, await netlify.listSites(token)); } catch (e) { return send(res, 502, { error: e.message }); }
     }
 
     const slug = parts[2];
@@ -474,6 +578,7 @@ const server = http.createServer(async (req, res) => {
       const token = settings.netlifyToken();
       if (!token) return send(res, 400, { error: 'Add a Netlify access token on the Settings page first.' });
       if (jobs.has(slug)) return send(res, 409, { error: 'Wait until Claude has finished the current step.' });
+      if (publishing.has(slug)) return send(res, 409, { error: 'Already publishing. Give it a moment.' });
       const siteDir = path.join(projDir(slug), 'site');
       if (!fs.existsSync(path.join(siteDir, 'index.html'))) return send(res, 400, { error: 'Build the site first.' });
       const files = listFiles(siteDir, siteDir, siteSkip);
@@ -488,13 +593,16 @@ const server = http.createServer(async (req, res) => {
         return { full: f.full, name: f.rel, data: Buffer.from(text.replace(/https?:\/\/(www\.)?example\.com/g, live.replace(/\/$/, ''))) };
       }));
       const p = readProject(slug);
+      publishing.add(slug);
       try {
-        const out = await netlify.publish(token, p.netlify, p.brief.name || slug, zipFor, text => emit(slug, { kind: 'info', text }));
+        const out = await netlify.publish(token, p.netlify, p.brief.name || slug, zipFor, text => emit(slug, { kind: 'info', text }),
+          site => { const q = readProject(slug); q.netlify = { ...(q.netlify || {}), ...site }; writeProject(q); });
         if (swapped) emit(slug, { kind: 'info', text: `Pointed the placeholder web address in ${swapped} file(s) at the live site. Your files on this PC are unchanged.` });
         const q = readProject(slug); q.netlify = { ...(q.netlify || {}), ...out }; writeProject(q);
         emit(slug, { kind: 'done', text: `Live on Netlify: ${out.url}` });
         return send(res, 200, q.netlify);
       } catch (e) { emit(slug, { kind: 'error', text: e.message }); return send(res, 502, { error: e.message }); }
+      finally { publishing.delete(slug); }
     }
 
     if (action === 'domain' && req.method === 'POST') {
@@ -506,6 +614,26 @@ const server = http.createServer(async (req, res) => {
         p.netlify = { ...p.netlify, ...out }; writeProject(p);
         return send(res, 200, p.netlify);
       } catch (e) { return send(res, e.status ? 502 : 400, { error: e.message }); }
+    }
+
+    if (action === 'shot' && req.method === 'GET') {
+      const f = safeJoin(path.join(projDir(slug), 'screenshots'), url.searchParams.get('f') || '');
+      if (!f || !/\.png$/i.test(f) || !fs.existsSync(f)) return send(res, 404, { error: 'Not found' });
+      return send(res, 200, fs.readFileSync(f), 'image/png');
+    }
+
+    if (action === 'restore' && req.method === 'POST') {
+      if (jobs.has(slug)) return send(res, 409, { error: 'Wait until Claude has finished the current step.' });
+      const dir = projDir(slug);
+      if (!(await git(dir, ['rev-parse', '-q', '--verify', 'refs/tags/original'])).ok) return send(res, 400, { error: 'No saved original for this site.' });
+      await git(dir, ['add', '-A']); await git(dir, ['commit', '-q', '-m', 'Changes before going back to the original']);
+      await git(dir, ['rm', '-r', '-q', '--cached', '--ignore-unmatch', 'site']);
+      fs.rmSync(path.join(dir, 'site'), { recursive: true, force: true });
+      const r = await git(dir, ['checkout', 'original', '--', 'site']);
+      if (!r.ok) return send(res, 500, { error: 'Could not restore the original: ' + r.out.slice(0, 300) });
+      await git(dir, ['add', '-A']); await git(dir, ['commit', '-q', '-m', 'Went back to the original site']);
+      emit(slug, { kind: 'info', text: 'The site folder is back to the original. Your improved version is saved in the history too. Press Update live site to put the original back online.' });
+      return send(res, 200, projectView(slug));
     }
 
     if (action === 'download' && req.method === 'GET') {

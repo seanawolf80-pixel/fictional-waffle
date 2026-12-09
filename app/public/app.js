@@ -104,9 +104,10 @@ async function home() {
     ${allOk ? '' : '<div class="notice err">Some things this app needs are missing. See the list below.</div>'}
     <div class="sites" style="margin:20px 0">
       <a class="site" href="#/new"><div class="card" style="height:100%;display:grid;place-items:center;min-height:120px"><b>+ New website</b></div></a>
+      <a class="site" href="#/import"><div class="card" style="height:100%;display:grid;place-items:center;min-height:120px;text-align:center"><div><b>+ Improve a site I already made</b><br><span class="small muted">bring in a live site, polish it, publish it back</span></div></div></a>
       ${list.map(p => `<a class="site" href="#/site/${esc(p.slug)}"><div class="card" style="height:100%">
         <h3>${esc(p.name || p.slug)}</h3><p class="muted small" style="margin:0 0 8px">${esc(p.business || '')}</p>
-        ${p.running ? '<span class="tag run">Claude is working</span>' : `<span class="tag ${p.done.seo ? 'ok' : ''}">${Object.keys(p.done || {}).length} steps done</span>`}
+        ${p.running ? '<span class="tag run">Claude is working</span>' : `<span class="tag ${p.done.seo ? 'ok' : ''}">${Object.keys(p.done || {}).length} steps done</span>`}${p.mode === 'improve' ? ' <span class="tag">improving</span>' : ''}
         ${p.previewUrl ? `<div style="margin-top:10px"><button class="btn small" data-preview="${esc(p.previewUrl)}" onclick="event.preventDefault();openPreview(this.dataset.preview,'desktop')">Preview</button></div>` : ''}
       </div></a>`).join('')}
     </div>
@@ -159,6 +160,61 @@ async function newSite() {
     if (first.length) await api(`/projects/${p.slug}/run`, { method: 'POST', body: { stages: first } }).catch(e => alertBox(e.message));
     location.hash = `#/site/${p.slug}`;
   };
+}
+
+
+// ---------- improve a site that's already live ----------
+async function importPage() {
+  $app.innerHTML = `
+    <h1>Improve a site I already made</h1>
+    <p class="muted">Paste the link to a website that's already live. The app copies it, saves the original so you can always go back, then Claude runs the same agency process: designer review, motion, testing and SEO. You get before and after screenshots, and one click puts it back online.</p>
+    <div class="card" id="imp">
+      <label for="ival">Website link</label>
+      <input id="ival" placeholder="https://smilestreet.com.au" autofocus>
+      <p class="small muted" style="margin:6px 0 0">If the site is on your Netlify account, the app gets its exact files and publishing updates that same site. Works best with plain HTML sites like the ones this app makes; Wix, Squarespace and WordPress sites won't copy well.</p>
+      <details class="small" style="margin-top:12px"><summary>Or bring it in from a folder on this PC</summary>
+        <label for="ifolder" style="margin-top:8px">Folder path <span class="hint">(in File Explorer, click the folder's address bar and copy it)</span></label>
+        <input id="ifolder" placeholder="C:\\Users\\wolff\\Documents\\my-site"></details>
+    </div>
+    <div id="imsg"></div>
+    <div class="row"><button class="btn" id="bring">Bring it in and get started</button></div>`;
+  const go = async () => {
+    const b = document.getElementById('bring');
+    const folder = document.getElementById('ifolder').value.trim(), link = document.getElementById('ival').value.trim();
+    const body = folder ? { from: 'folder', value: folder } : { from: 'url', value: link };
+    if (!body.value) { document.getElementById('imsg').innerHTML = '<div class="notice err">Paste the website link first.</div>'; return; }
+    b.disabled = true; b.textContent = 'Starting…';
+    try { const r = await api('/import', { method: 'POST', body }); location.hash = `#/site/${r.slug}`; }
+    catch (e) { document.getElementById('imsg').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; b.disabled = false; b.textContent = 'Bring it in and get started'; }
+  };
+  document.getElementById('bring').onclick = go;
+  document.getElementById('ival').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+function improveCard(p, busy, remaining) {
+  return `<div class="card"><h2>2. Improve it</h2>
+    <p class="muted small">The original is saved as a restore point. Claude gets to know the site first, then runs the agency process on it without losing what makes it yours, and finishes with before and after pictures.</p>
+    ${p.pipeline.map(k => stepRow(p, k)).join('')}
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="autopilot" ${busy || !p.done.import || !remaining.length ? 'disabled' : ''}>${!remaining.length ? 'All steps done' : `Autopilot: run ${remaining.length === p.pipeline.length ? 'all steps' : `the ${remaining.length} remaining step${remaining.length === 1 ? '' : 's'}`}`}</button>
+      ${p.done.import ? `<button class="btn ghost" id="restore" ${busy ? 'disabled' : ''}>Go back to the original</button>` : ''}
+    </div>
+    ${p.done.import ? '' : '<p class="small muted">Bringing the site in…</p>'}
+    ${p.auditMd || p.changesMd ? `<p class="small">${p.auditMd ? '<a href="#" data-toggle="auditText">Read the audit</a>' : ''}${p.auditMd && p.changesMd ? ' · ' : ''}${p.changesMd ? '<a href="#" data-toggle="changesText">Read what changed</a>' : ''}</p>` : ''}
+    ${p.auditMd ? `<pre id="auditText" style="display:none;white-space:pre-wrap;font-size:13px">${esc(p.auditMd)}</pre>` : ''}
+    ${p.changesMd ? `<pre id="changesText" style="display:none;white-space:pre-wrap;font-size:13px">${esc(p.changesMd)}</pre>` : ''}
+  </div>`;
+}
+
+function shotsCard(p) {
+  if (!p.shots || !p.shots.length) return '';
+  const img = (sub, n) => `<a href="/api/projects/${esc(p.slug)}/shot?f=${sub}/${encodeURIComponent(n)}.png" target="_blank" rel="noopener"><img loading="lazy" src="/api/projects/${esc(p.slug)}/shot?f=${sub}/${encodeURIComponent(n)}.png&t=${encodeURIComponent(p.done.compare || p.done.understand || '')}" alt="${sub} ${esc(n)}"></a>`;
+  return `<div class="card"><h2>Before and after</h2>
+    <p class="muted small">Click a picture to see it full size.${p.done.compare ? '' : ' The "after" pictures appear when the last step runs.'}</p>
+    ${p.shots.map(s => `<div class="ba"><b class="small">${esc(s.name.replace(/-(desktop|phone)$/, ' ($1)').replace(/^index/, 'home'))}</b>
+      <div class="ba-pair"><div><span class="tag">before</span>${s.before ? img('before', s.name) : '<p class="small muted">new page</p>'}</div>
+      <div><span class="tag ok">after</span>${s.after ? img('after', s.name) : '<p class="small muted">not yet</p>'}</div></div></div>`).join('')}
+  </div>`;
 }
 
 // ---------- settings ----------
@@ -246,6 +302,8 @@ async function settingsPage() {
 let es = null, current = null, refreshTimer = null;
 
 const STEP_INFO = {
+  understand: 'Takes "before" pictures of every page, writes down the site\'s look so changes stay on brand, and scores it with a top 10 list of improvements.',
+  compare: 'Takes "after" pictures, checks every old page still works at the same address, and writes a plain list of what changed.',
   build: 'Builds every page in your chosen look, with real copy and a working contact form.',
   review: 'Impeccable critique, audit, layout, typeset and polish: the agency review round.',
   motion: 'Emil Kowalski’s skills make every animation fast and smooth, and cut cheap ones.',
@@ -266,6 +324,8 @@ function launchBox(p, busy) {
         <li><a class="btn small ghost" href="https://app.netlify.com/drop" target="_blank" rel="noopener">Open Netlify Drop</a> <button class="btn small ghost" data-open="site" ${p.hasSite ? '' : 'disabled'}>Open the site folder</button></li>
         <li>Drag the <b>site</b> folder onto the Netlify page (sign up free if asked).</li>
         <li>In the new Netlify site, open <b>Forms</b>, click <b>Enable form detection</b>, then drag the folder in again on the <b>Deploys</b> page.</li>
+        <li>Fill in the contact form on the live link to test it. Messages show up under Forms in Netlify.</li>
+        <li>Changed something? Drag the site folder onto the Deploys page again.</li>
       </ol></details>`;
   if (!p.hasNetlify) return `
     <p style="margin-top:0">Put the website online with one click. One-time setup: <a href="#/settings">add a free Netlify access token in Settings</a> (takes a minute).</p>${byHand}`;
@@ -284,6 +344,7 @@ function launchBox(p, busy) {
         <li>Log in where the domain was bought (for example GoDaddy, Crazy Domains or VentraIP) and open its <b>DNS</b> settings.</li>
         <li>Add or change an <b>A record</b>: host <code>@</code>, value <code>75.2.60.5</code>.</li>
         <li>Add or change a <b>CNAME record</b>: host <code>www</code>, value <code>${esc(n.name)}.netlify.app</code>.</li>
+        <li>Using a subdomain like shop.example.com instead? Skip the A record and add one CNAME record: host <code>shop</code> (the first part), value <code>${esc(n.name)}.netlify.app</code>.</li>
         <li>Wait. It usually works within an hour, and can take up to 48 hours. Netlify adds the padlock (https) by itself.</li>
       </ol><p class="small muted">Stuck? <a href="${esc(n.adminUrl)}/domain-management" target="_blank" rel="noopener">Open domain settings on Netlify</a>.</p>` : ''}
     </details>` : ''}
@@ -323,7 +384,7 @@ function render(p) {
   ${p.brief.genPhotos !== false && p.brief.photoMethod !== 'chatgpt' && !p.photoKey ? '<div class="notice">Photo generation is ticked, but there is no Google API key yet. <a href="#/settings">Add one in Settings</a>, or untick it in the brief.</div>' : ''}
   <div class="layout">
     <div>
-      <details class="card" ${p.done.directions ? '' : 'open'} id="briefCard"><summary><b>1. Your brief</b> <span class="muted small">(click to edit)</span></summary>
+      <details class="card" ${p.done.directions || p.mode === 'improve' ? '' : 'open'} id="briefCard"><summary><b>1. Your brief</b> <span class="muted small">(click to edit)</span></summary>
         <div id="brief">${briefForm(p.brief, p.prefilled || {})}</div>
         <div class="row" style="margin-top:14px"><button class="btn small" id="saveBrief">Save brief</button><span class="muted small" id="saved"></span></div>
       </details>
@@ -343,6 +404,7 @@ function render(p) {
         ${p.currentMd ? `<pre id="currentText" style="display:none;white-space:pre-wrap;font-size:13px">${esc(p.currentMd)}</pre>` : ''}
       </div>
 
+      ${p.mode === 'improve' ? improveCard(p, busy, remaining) + shotsCard(p) : `
       <div class="card"><h2>2. Pick a look</h2>
         <p class="muted small">Claude (with the Taste skill) proposes 3 different design directions. You stay the decision maker.</p>
         ${dirs ? `<div class="grid3">${dirs.map((d, i) => `<div class="dir ${d.recommended ? 'rec' : ''}">
@@ -362,11 +424,12 @@ function render(p) {
         <p class="muted small">The guide's step-by-step process. Run each step yourself, or let autopilot run everything left.</p>
         ${p.pipeline.map(k => stepRow(p, k)).join('')}
         <div class="row" style="margin-top:12px">
-          <button class="btn" id="autopilot" ${busy || !p.done.pick || !remaining.length ? 'disabled' : ''}>Autopilot: run ${remaining.length === p.pipeline.length ? 'all steps' : `the ${remaining.length} remaining step${remaining.length === 1 ? '' : 's'}`}</button>
+          <button class="btn" id="autopilot" ${busy || !p.done.pick || !remaining.length ? 'disabled' : ''}>${!remaining.length ? 'All steps done' : `Autopilot: run ${remaining.length === p.pipeline.length ? 'all steps' : `the ${remaining.length} remaining step${remaining.length === 1 ? '' : 's'}`}`}</button>
           ${!p.done.pick ? '<span class="muted small">Pick a look first.</span>' : ''}
         </div>
       </div>
 
+      `}
       <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">SEO</h2>${p.seo ? `<span class="tag ${p.seo.score >= 90 ? 'ok' : p.seo.score >= 70 ? 'run' : 'err'}" style="font-size:14px">Score ${p.seo.score}/100</span>` : ''}</div>
         <p class="muted small">How well the site is set up to be found on Google. "Check score" is instant and free. "Optimise SEO" has Claude choose the search words for each page and fix everything until it scores 95 or more.</p>
         <div class="row"><button class="btn small ghost" id="seoCheck" ${!p.hasSite ? 'disabled' : ''}>Check score</button>
@@ -496,11 +559,15 @@ function wire(p) {
     render(await api(`/projects/${current}`));
     if (err) { const m = document.getElementById('pubmsg'); if (m) m.innerHTML = `<span class="tag err">${esc(err)}</span>`; }
   };
-  const cl = document.getElementById('copylive'); if (cl) cl.onclick = () => { navigator.clipboard.writeText(cl.previousElementSibling.href); cl.textContent = 'Copied'; };
+  const cl = document.getElementById('copylive'); if (cl) cl.onclick = () => navigator.clipboard.writeText(cl.previousElementSibling.href).then(() => { cl.textContent = 'Copied'; }, () => { cl.textContent = 'Could not copy'; });
   const cd = document.getElementById('connectdomain'); if (cd) cd.onclick = async () => {
     cd.disabled = true; document.getElementById('dommsg').textContent = 'Connecting…';
     try { await api(`/projects/${current}/domain`, { method: 'POST', body: { domain: document.getElementById('domain').value } }); render(await api(`/projects/${current}`)); }
     catch (e) { document.getElementById('dommsg').textContent = e.message; cd.disabled = false; }
+  };
+  const rs = document.getElementById('restore'); if (rs) rs.onclick = async () => {
+    if (!confirm('Put the site folder back exactly as it was when you brought it in? Your improved version stays saved in the history.')) return;
+    try { render(await api(`/projects/${current}/restore`, { method: 'POST' })); } catch (e) { alertBox(e.message); }
   };
   const ho = document.getElementById('handover'); if (ho) ho.onclick = () => run({ stage: 'handover', extra: document.getElementById('host').value });
   const ap = document.getElementById('autopilot'); if (ap) ap.onclick = () => run({ pipeline: true });
@@ -567,6 +634,7 @@ async function route() {
   try {
     if (h.startsWith('#/site/')) await site(decodeURIComponent(h.slice(7)));
     else if (h === '#/new') await newSite();
+    else if (h === '#/import') await importPage();
     else if (h === '#/settings') await settingsPage();
     else await home();
   } catch (e) { $app.innerHTML = `<div class="notice err">${esc(e.message)}</div><a href="#/">Back to my sites</a>`; }
