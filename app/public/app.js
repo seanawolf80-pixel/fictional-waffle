@@ -185,15 +185,15 @@ async function importPage() {
         <input id="ifolder" placeholder="C:\\Users\\wolff\\Documents\\my-site"></details>
     </div>
     <div id="imsg"></div>
-    <div class="row"><button class="btn" id="bring">Bring it in and get started</button></div>`;
+    <div class="row"><button class="btn big" id="bring">Improve this website</button><span class="small muted">Brings it in, saves the original, then runs the whole upgrade on its own. It takes a while; you can leave it running.</span></div>`;
   const go = async () => {
     const b = document.getElementById('bring');
     const folder = document.getElementById('ifolder').value.trim(), link = document.getElementById('ival').value.trim();
-    const body = folder ? { from: 'folder', value: folder } : { from: 'url', value: link };
+    const body = folder ? { from: 'folder', value: folder, improve: true } : { from: 'url', value: link, improve: true };
     if (!body.value) { document.getElementById('imsg').innerHTML = '<div class="notice err">Paste the website link first.</div>'; return; }
     b.disabled = true; b.textContent = 'Starting…';
     try { const r = await api('/import', { method: 'POST', body }); location.hash = `#/site/${r.slug}`; }
-    catch (e) { document.getElementById('imsg').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; b.disabled = false; b.textContent = 'Bring it in and get started'; }
+    catch (e) { document.getElementById('imsg').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; b.disabled = false; b.textContent = 'Improve this website'; }
   };
   document.getElementById('bring').onclick = go;
   document.getElementById('ival').onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -201,10 +201,10 @@ async function importPage() {
 
 function improveCard(p, busy, remaining) {
   return `<div class="card"><h2>2. Improve it</h2>
-    <p class="muted small">The original is saved as a restore point. Claude gets to know the site first, then runs the agency process on it without losing what makes it yours, and finishes with before and after pictures.</p>
+    <p class="muted small">One press turns it into a $20,000-standard site: Claude gets to know it, redesigns every page to the Smoo Studio standard (keeping your content, logo, brand and page addresses), then runs the designer review, motion, quality check and SEO, and finishes with before and after pictures. Your original is saved, so you can always go back.</p>
     ${p.pipeline.map(k => stepRow(p, k)).join('')}
     <div class="row" style="margin-top:12px">
-      <button class="btn" id="autopilot" ${busy || !p.done.import || !remaining.length ? 'disabled' : ''}>${!remaining.length ? 'All steps done' : `Autopilot: run ${remaining.length === p.pipeline.length ? 'all steps' : `the ${remaining.length} remaining step${remaining.length === 1 ? '' : 's'}`}`}</button>
+      <button class="btn big" id="autopilot" ${busy || !p.done.import || !remaining.length ? 'disabled' : ''}>${busy ? 'Improving… (you can leave this open)' : !remaining.length ? 'All steps done' : remaining.length === p.pipeline.length || remaining.length >= p.pipeline.length - 1 ? 'Improve this website' : `Keep improving (${remaining.length} step${remaining.length === 1 ? '' : 's'} left)`}</button>
       ${p.done.import ? `<button class="btn ghost" id="restore" ${busy ? 'disabled' : ''}>Go back to the original</button>` : ''}
     </div>
     ${p.done.import ? '' : '<p class="small muted">Bringing the site in…</p>'}
@@ -317,6 +317,7 @@ async function settingsPage() {
 let es = null, current = null, refreshTimer = null;
 
 const STEP_INFO = {
+  elevate: 'The big one: redesigns every page to the $20,000 Smoo Studio standard, with new layout, typography, conversion and motion, while keeping your content, logo, brand and page addresses.',
   understand: 'Takes "before" pictures of every page, writes down the site\'s look so changes stay on brand, and scores it with a top 10 list of improvements.',
   compare: 'Takes "after" pictures, checks every old page still works at the same address, and writes a plain list of what changed.',
   build: 'Builds every page in your chosen look, with real copy and a working contact form.',

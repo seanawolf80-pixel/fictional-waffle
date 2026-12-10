@@ -375,9 +375,9 @@ async function netlifyIdFor(link) {
 }
 
 async function startImport(slug, src) {
-  const job = { stage: 'import', queue: ['understand'], startedAt: new Date().toISOString(), stopped: false };
+  const job = { stage: 'import', queue: src.improve ? ['understand', 'elevate', 'review', 'motion', 'test', 'seo', 'compare'] : ['understand'], startedAt: new Date().toISOString(), stopped: false };
   jobs.set(slug, job);
-  if (src.from === 'url') { const id = await netlifyIdFor(src.value); if (id) src = { from: 'netlify', value: id, link: src.value }; }
+  if (src.from === 'url') { const id = await netlifyIdFor(src.value); if (id) src = { from: 'netlify', value: id, link: src.value, improve: src.improve }; }
   const dir = projDir(slug), siteDir = path.join(dir, 'site');
   const say = text => emit(slug, { kind: 'info', text });
   emit(slug, { kind: 'stage', stage: 'import', title: 'Bring the site in' });
@@ -413,7 +413,11 @@ async function startImport(slug, src) {
   } finally {
     jobs.delete(slug); emit(slug, { kind: 'idle' });
   }
-  if (ok && !job.stopped) runQueue(slug, [{ stage: 'understand' }]);
+  if (ok && !job.stopped) {
+    // "Bring it in and improve it" runs the whole upgrade; otherwise just get to know the site.
+    const v = projectView(slug);
+    runQueue(slug, src.improve ? v.pipeline.filter(s => !v.done[s]).map(stage => ({ stage })) : [{ stage: 'understand' }]);
+  }
 }
 
 async function runQueue(slug, queue) {
@@ -492,7 +496,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (parts[1] === 'import' && req.method === 'POST') {
-      const { from, value } = await readJson(req); let name;
+      const { from, value, improve } = await readJson(req); let name;
       if (!['folder', 'url', 'netlify'].includes(from) || !String(value || '').trim()) return send(res, 400, { error: 'Paste the website link first.' });
       if (from === 'url') { try { name = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`).host.replace(/^www\./, ''); } catch { return send(res, 400, { error: 'That doesn\'t look like a website link.' }); } }
       else name = path.basename(String(value).trim().replace(/[\\/"]+$/, '').replace(/^"/, '')) || 'my-site';
@@ -500,7 +504,7 @@ const server = http.createServer(async (req, res) => {
       const p = await createProject({ name: String(name).trim(), variance: d.variance, motion: d.motion, density: d.density, genPhotos: false, photoMethod: d.photoMethod });
       p.mode = 'improve'; writeProject(p);
       fs.writeFileSync(path.join(projDir(p.slug), 'CLAUDE.md'), `# ${p.brief.name}\n\nThis folder holds a website the owner already made and published, brought in to be improved with the $10K Website Kit process.\n- The website files are in the site folder. Keep it working as plain files that can be uploaded as-is.\n- DIRECTION.md describes the site's existing design system and PRODUCT.md says who it's for. Improve the site; don't replace it.\n- Never rename, move or delete pages: the site is live and links point at them.\n- Only work inside this folder.\n`);
-      startImport(p.slug, { from, value });
+      startImport(p.slug, { from, value, improve: improve !== false });
       return send(res, 200, { slug: p.slug });
     }
 

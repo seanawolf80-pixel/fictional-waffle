@@ -273,6 +273,30 @@ ${details(b)}
 
 Then tell me in plain words what the site is, what's already good, and the top 5 things you'll improve. ${COMMIT}`,
   },
+  elevate: {
+    title: 'Lift it to the $20,000 standard',
+    prompt: (b, extra, ctx) => `Now turn this website into one that looks, reads and works like a bespoke $20,000-$50,000 agency site, following STUDIO-STANDARD.md and DESIGN-PLAN.md. This is the big step: a real redesign of every page, not a polish.
+
+Read AUDIT.md, DIRECTION.md (the site's current look and its Keep / Improve lists), PRODUCT.md, DESIGN-PLAN.md and every page first.
+
+KEEP (non-negotiable):
+- Every page at its current address (same file names and paths), because the site is live and Google and other sites link to it. New pages are fine.
+- The real content: services, prices, contact details, opening hours, team, real reviews (word for word, with names as shown), and the owner's genuine claims. You may rewrite copy to be clearer and more persuasive, but never change the facts or invent testimonials, numbers, awards or qualifications.
+- The logo and the brand's identity (its main colours and voice) so customers still recognise it. You may refine the palette, add supporting colours and change fonts to better ones if it clearly lifts the quality and still feels like the same business.
+- The contact form must keep working where the site is hosted (keep its form attributes, e.g. Netlify Forms).
+
+CHANGE (be ambitious):
+1. Do the research in section 03 of the standard briefly (competitors, the primary conversion objective, customer worries) and write ELEVATE-PLAN.md: the new structure for each page, the visual direction, the signature moments, and which kit components and libraries you'll use. Keep the new design consistent with the brand.
+2. Redesign every page: clear visual hierarchy, one focal point per section, generous whitespace, excellent typography with a fluid type scale, consistent spacing and design tokens, high-quality layout (editorial, bento or story-led where it suits), and a clear value proposition at the top of each page with one primary call to action.
+3. Conversion: answer each customer worry on the page, put real trust signals near decisions (reviews, licences, guarantees, service areas), add tap-to-call and a short quote or booking path, and a mobile enquiry bar.
+4. Motion: at the animation level in DESIGN-PLAN.md, with purpose, using the kit and approved libraries:
+   node "${ctx.addComponent}" --site site NAME ...   (see ${ctx.kitReadme})
+   node "${ctx.addLibrary}" --site site gsap --plugins ScrollTrigger   (only if needed; --list shows all)
+5. Performance and accessibility as in the standard: fast hero, lazy images, WebP/AVIF, at most 2 font families, semantic HTML, skip link, visible focus, WCAG 2.2 AA.
+6. Use the photos already on the site (and any in the photos folder). Where a better photo is needed, leave a clearly labeled placeholder (data-photo and data-size) rather than a poor image.
+
+Check every page with Playwright at ${ctx.previewUrl} at 1440px and 390px as you go. When done, tell me in plain words the biggest changes and anything that needs real content or photos from the owner. ${COMMIT}`,
+  },
   compare: {
     title: 'Before and after',
     prompt: (b, extra, ctx) => `The improvements are done. Show the owner what changed.
@@ -378,7 +402,7 @@ const PIPELINE = ['build', 'review', 'motion', 'test', 'seo'];
 // The steps for one site: real photos and generated photos go in right after the build,
 // so the designer review and tests see the finished pictures.
 function pipelineFor(brief, hasPhotos, mode) {
-  if (mode === 'improve') return ['understand', ...(hasPhotos ? ['photos'] : []), 'review', 'motion', 'test', 'seo', 'compare'];
+  if (mode === 'improve') return ['understand', 'elevate', ...(hasPhotos ? ['photos'] : []), 'review', 'motion', 'test', 'seo', 'compare'];
   const extra = [];
   if (hasPhotos) extra.push('photos');
   if (brief.genPhotos !== false && brief.genPhotos !== 'false') extra.push(brief.photoMethod === 'chatgpt' ? 'chatgptprompts' : 'genphotos');
@@ -447,13 +471,13 @@ SMOO STUDIO STANDARD: follow STUDIO-STANDARD.md (the studio's design, motion and
   return out;
 }
 
-const STUDIO_STAGES = ['directions', 'pick', 'build', 'review', 'motion', 'test', 'shop', 'understand', 'compare', 'feedback', 'final', 'custom'];
+const STUDIO_STAGES = ['directions', 'pick', 'build', 'review', 'motion', 'test', 'shop', 'understand', 'elevate', 'compare', 'feedback', 'final', 'custom'];
 
 function improveRules(stage) {
-  if (['understand', 'compare'].includes(stage)) return '';
+  if (['understand', 'compare', 'elevate'].includes(stage)) return '';
   return `
 
-EXISTING LIVE SITE: the owner made this site and it's already online. Improve it; don't replace it. Keep the logo, brand colours, voice, content and the overall look recognisable (see the "Keep" list in DIRECTION.md) unless I ask for a redesign. Never rename, move or delete a page, because live links and Google point at them. Never remove the owner's real content, prices or contact details. If a change would be big, do the smaller version and mention the bigger idea to me instead.`;
+EXISTING LIVE SITE: this site is already online. If ELEVATE-PLAN.md exists, the site has been redesigned to the studio standard: build on that new design and keep it consistent. Either way, keep the logo, the brand's identity and the owner's real content, prices and contact details. Never rename, move or delete a page, because live links and Google point at them.`;
 }
 
 function shopRules(stage) {

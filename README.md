@@ -74,9 +74,9 @@ Research comes first: the directions step looks at real competitors and premium 
 
 On the home page, choose **Improve a site I already made** and paste the site's link. If the site is on your Netlify account (with a token saved in Settings), the app downloads its exact files, and **Update live site** publishes back to that same site. Otherwise it copies the pages, styles and images from the live address. This works for plain HTML sites, but not for Wix, Squarespace or WordPress. You can also bring a site in from a folder on this PC.
 
-The original is saved as a restore point straight away, and **Go back to the original** puts it back at any time. Claude then runs these steps:
+Press **Improve this website** and everything runs on its own. The original is saved as a restore point straight away, and **Go back to the original** puts it back at any time. The steps are:
 1. **Get to know the site:** takes "before" screenshots and writes down the existing look, so changes stay on brand. It also writes an audit with a top 10 list of improvements.
-2. Designer review, motion pass, test loop and SEO. These are the same steps as a new site, but Claude improves the site rather than replacing it, and never renames or removes pages.
+2. **Lift it to the $20,000 standard:** a real redesign of every page to the Smoo Studio standard. It keeps the content, logo, brand identity and page addresses. Then come the designer review, motion pass, test loop and SEO. These are the same steps as a new site, but Claude improves the site rather than replacing it, and never renames or removes pages.
 3. **Before and after:** takes matching "after" screenshots, checks every old page still works at the same address, and writes CHANGES.md.
 
 ## Publishing in one click (Netlify)
