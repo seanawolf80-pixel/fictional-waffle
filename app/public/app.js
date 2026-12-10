@@ -110,6 +110,11 @@ async function home() {
     <h1>My websites</h1>
     <p class="muted">Fill in a brief, pick a look, and Claude designs, builds, tests and polishes the whole site.</p>
     ${allOk ? '' : '<div class="notice err">Some things this app needs are missing. See the list below.</div>'}
+    <div class="card" style="margin-top:16px"><h2 style="margin-top:0">Improve a website that's already live</h2>
+      <p class="muted small" style="margin-top:0">Paste its link and press the button. The app saves the original, redesigns it to the $20,000 Smoo Studio standard, tests it and shows you before and after.</p>
+      <div class="row" style="flex-wrap:nowrap"><input id="homeLink" placeholder="https://yourwebsite.com.au"><button class="btn big" id="homeImprove" style="white-space:nowrap">Improve this website</button></div>
+      <div id="homeMsg"></div>
+    </div>
     <div class="sites" style="margin:20px 0">
       <a class="site" href="#/new"><div class="card" style="height:100%;display:grid;place-items:center;min-height:120px"><b>+ New website</b></div></a>
       <a class="site" href="#/import"><div class="card" style="height:100%;display:grid;place-items:center;min-height:120px;text-align:center"><div><b>+ Improve a site I already made</b><br><span class="small muted">bring in a live site, polish it, publish it back</span></div></div></a>
@@ -123,6 +128,19 @@ async function home() {
       ${checks.map(([n, ok, t]) => `<div class="check"><span class="dot ${ok ? 'ok' : 'no'}">${ok ? '✓' : '!'}</span><div><b>${esc(n)}</b><br><span class="muted small">${esc(t)}</span></div></div>`).join('')}
       <p class="muted small">Your websites are saved in <code>${esc(h.sitesFolder)}</code></p>
     </div>`;
+  wireHomeImprove();
+}
+
+function wireHomeImprove() {
+  const btn = document.getElementById('homeImprove'); if (!btn) return;
+  const go = async () => {
+    const link = document.getElementById('homeLink').value.trim();
+    if (!link) { document.getElementById('homeMsg').innerHTML = '<div class="notice err">Paste the website link first.</div>'; return; }
+    btn.disabled = true; btn.textContent = 'Starting…';
+    try { const r = await api('/import', { method: 'POST', body: { from: 'url', value: link, improve: true } }); location.hash = `#/site/${r.slug}`; }
+    catch (e) { document.getElementById('homeMsg').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; btn.disabled = false; btn.textContent = 'Improve this website'; }
+  };
+  btn.onclick = go; document.getElementById('homeLink').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 
 async function newSite() {
