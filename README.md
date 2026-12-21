@@ -89,7 +89,7 @@ In step 5, pick where the site will be hosted (Netlify, the customer's cPanel/FT
 WordPress hosting, or just the files) and press **Get it ready for the customer**. Claude
 checks the folder works on its own, switches the contact form to Formspree if it won't be
 on Netlify, sets the real domain, and writes `HOW-TO-HOST.md` for the customer inside the
-site folder. **Download site (.zip)** then gives you one file to send them.
+site folder. **Download site (.zip)** then gives you one file to send them. The files sit at the top of the zip (index.html is not inside a folder), so it can be dragged straight into Cloudflare Pages ("Upload assets") or Netlify Drop.
 
 ## ChatGPT photo prompts
 

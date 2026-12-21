@@ -12,7 +12,7 @@ const IMAGE_MODELS = [
   { id: 'gemini-3-pro-image', label: 'Nano Banana Pro (best quality, about 13 US cents a photo)' },
 ];
 
-const HOSTS = ['Netlify (free)', "The customer's existing web host (cPanel or FTP)", "The customer's WordPress hosting", 'Not sure yet, just give them the files'];
+const HOSTS = ['Netlify (free)', 'Cloudflare Pages (free)', "The customer's existing web host (cPanel or FTP)", "The customer's WordPress hosting", 'Not sure yet, just give them the files'];
 const DEFAULTS = { variance: 8, motion: 4, density: 3, genPhotos: true, photoMethod: 'nanobanana', pages: 'Home, About, Services, Contact', host: HOSTS[0] };
 function cleanDefaults(d = {}) {
   const out = {};

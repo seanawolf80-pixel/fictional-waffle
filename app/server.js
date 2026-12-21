@@ -155,7 +155,7 @@ function projectView(slug) {
   let chatgptPrompts = []; try { chatgptPrompts = JSON.parse(fs.readFileSync(path.join(dir, 'photos', 'chatgpt-prompts.json'), 'utf8')); } catch {}
   return {
     ...p, folder: dir, directions, direction, photos, brandFiles, brandMd, currentMd, chatgptPrompts, seo, seoReport,
-    defaultHost: settings.publicView().defaults.host,
+    defaultHost: settings.publicView().defaults.host, hosts: settings.publicView().hosts,
     hasHowTo: fs.existsSync(path.join(dir, 'site', 'HOW-TO-HOST.md')),
     hasSite: fs.existsSync(path.join(dir, 'site', 'index.html')),
     running: job ? { stage: job.stage, queue: job.queue, startedAt: job.startedAt } : null,
@@ -662,8 +662,10 @@ const server = http.createServer(async (req, res) => {
       const siteDir = path.join(projDir(slug), 'site');
       if (!fs.existsSync(path.join(siteDir, 'index.html'))) return send(res, 404, { error: 'The site has not been built yet.' });
       const folder = slugify((readProject(slug).brief.name || slug)) + '-website';
+      // Files sit at the top of the zip (index.html first level), which is what
+      // Cloudflare Pages, Netlify Drop and cPanel "Extract" all expect.
       const files = listFiles(siteDir, siteDir, siteSkip)
-        .map(f => ({ full: f.full, name: `${folder}/${f.rel}` }));
+        .map(f => ({ full: f.full, name: f.rel }));
       const zip = makeZip(files);
       fs.mkdirSync(path.join(projDir(slug), 'handover'), { recursive: true });
       fs.writeFileSync(path.join(projDir(slug), 'handover', folder + '.zip'), zip);
