@@ -3,6 +3,7 @@
 // and every design, build and motion step follows it.
 const fs = require('fs');
 const path = require('path');
+const fontLibrary = require('./fonts');
 
 const KIT = path.join(__dirname, '..', 'kit');
 const load = f => JSON.parse(fs.readFileSync(path.join(KIT, f), 'utf8'));
@@ -19,7 +20,7 @@ function industryFor(brief) {
   return best;
 }
 
-function plan(brief = {}) {
+function plan(brief = {}, usedFonts = []) {
   const { levels } = load('industries.json');
   const registry = load('registry.json').libraries;
   const ind = industryFor(brief);
@@ -43,11 +44,12 @@ function plan(brief = {}) {
     industry: { id: ind.id, name: ind.name }, level, levelName: L.name, levelSummary: L.summary, why,
     maxRevealMs: L.maxReveal, tone: ind.tone, type: ind.type, photography: ind.photography, motionIdeas: ind.motionIdeas,
     priorities: ind.priorities, avoid: ind.avoid, components: ind.components, libraries: libs,
+    fontPairs: fontLibrary.shortlist(ind.id, brief.name || brief.business || '', { avoid: usedFonts }),
   };
 }
 const pick = l => (l ? { package: l.package, version: l.version, licence: l.licence, useFor: l.useFor } : {});
 
-function planMd(p) {
+function planMd(p, inUse) {
   const libLine = l => `- **${l.id}**${l.plugins.length ? ` (${l.plugins.join(', ')})` : ''}${l.optional ? ' (only if it clearly helps)' : ''}: ${l.useFor}`;
   return `# Design plan
 
@@ -61,6 +63,11 @@ ${p.industry.name}. Treat these as starting points, not a template.
 - Motion ideas: ${p.motionIdeas}
 - Prioritise: ${p.priorities.join('; ')}
 - Avoid: ${p.avoid.join('; ')}
+
+## Fonts
+${inUse ? `This site already has its fonts: ${[...new Set([inUse.heading, inUse.body, inUse.label].filter(Boolean))].map(id => inUse.fonts[id].name).join(' and ')} (in site/assets/type). Keep them unless I ask for a change.` : `Real typefaces from the Smoo font library, shortlisted for this business. Pick the pair whose character fits, not the first one:
+${p.fontPairs.map(x => `- ${fontLibrary.pairLine(x)}`).join('\n')}`}
+See more with: node "<app>/app/tools/fonts.js" pairs --industry ${p.industry.id}   or   node "<app>/app/tools/fonts.js" list --use heading
 
 ## Animation level: ${p.level} (${p.levelName})
 ${p.levelSummary}
@@ -81,9 +88,9 @@ Add with: node "<app>/app/tools/add-component.js" --site site ${p.components.joi
 }
 
 function writePlan(dir, brief, appDir) {
-  const p = plan(brief);
+  const p = plan(brief, fontLibrary.usedByOtherSites(dir));
   fs.writeFileSync(path.join(dir, 'design-plan.json'), JSON.stringify(p, null, 2));
-  fs.writeFileSync(path.join(dir, 'DESIGN-PLAN.md'), planMd(p).replace(/<app>/g, appDir));
+  fs.writeFileSync(path.join(dir, 'DESIGN-PLAN.md'), planMd(p, fontLibrary.manifestOf(path.join(dir, 'site'))).replace(/<app>/g, appDir));
   return p;
 }
 
