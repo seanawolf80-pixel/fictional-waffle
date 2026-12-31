@@ -255,6 +255,7 @@ function runOnce(slug, stageKey, extra) {
     fs.copyFileSync(path.join(__dirname, 'lib', 'photo-guide.md'), guideCopy);
     // The studio standard and this site's design plan are refreshed before every step, so edits in Settings and the brief apply.
     fs.writeFileSync(path.join(projDir(slug), 'STUDIO-STANDARD.md'), settings.studioStandard());
+    fs.copyFileSync(path.join(__dirname, 'kit', 'SEO-PRINCIPLES.md'), path.join(projDir(slug), 'SEO-PRINCIPLES.md'));
     designEngine.writePlan(projDir(slug), p.brief, ROOT);
     const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE, seoCheck: SEO_CHECK,
       addLibrary: ADD_LIBRARY, fonts: FONTS, addComponent: ADD_COMPONENT, qa: QA, kitReadme: KIT_README, live: p.netlify && p.netlify.url ? (p.netlify.domain ? `https://${p.netlify.domain}` : p.netlify.url) : '' };
