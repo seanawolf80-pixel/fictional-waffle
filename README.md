@@ -41,10 +41,12 @@ The home page has a **Setup check** that shows a green tick for everything that'
 
 - **Preview website** / **Phone view** on each site's page (and **Preview** on the home page)
   shows the site at desktop or phone size inside the app.
-- **SEO** card: **Check score** runs `app/tools/seo-check.js` (instant, free) and lists what
-  to fix. **Optimise SEO** has Claude pick the search words for each page, fix titles,
-  descriptions, headings, text, images, share tags, local business data, sitemap and
-  robots, re-check until 95+, run Lighthouse if possible, and write SEO-REPORT.md.
+- **SEO principles** (`app/kit/SEO-PRINCIPLES.md`): copied into every site's folder and followed in every step that
+  builds or changes a site, so nobody has to ask for SEO. Edit that one file when Google's advice changes. SEO work never
+  changes the design of an existing site.
+- **SEO** card: **Check score** runs `app/tools/seo-check.js` (instant, free) and lists what to fix, including broken links,
+  wrong canonicals, invalid structured data and near-identical suburb pages. **Optimise SEO** has Claude go over the
+  whole site, re-check until 95+, compare before and after screenshots, and write SEO-REPORT.md.
 
 ## Online shop (optional)
 

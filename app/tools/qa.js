@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Automated website quality check. Run from a website's project folder while its preview is running:
 //   node qa.js --url http://localhost:4101/ --site site [--lighthouse] [--pages index.html,contact.html]
-// Checks every page at desktop, tablet and phone size, with reduced motion, and by keyboard:
+// Checks every page at desktop, tablet, phone and small phone size, with reduced motion, and by keyboard:
 // console errors, missing files, broken links, sideways scrolling, content that stays invisible,
 // small tap targets, unlabeled form fields, images without alt text, and accessibility with axe-core (WCAG 2.2 AA).
 // With --lighthouse it also runs Lighthouse on the home page (performance, accessibility, best practices, SEO).
@@ -49,7 +49,8 @@ function pages() {
   return out.sort((a, b) => (a === 'index.html' ? -1 : b === 'index.html' ? 1 : a.localeCompare(b)));
 }
 
-const VIEWPORTS = [{ name: 'desktop', width: 1440, height: 900 }, { name: 'tablet', width: 834, height: 1112 }, { name: 'phone', width: 390, height: 844, isMobile: true, hasTouch: true }];
+const VIEWPORTS = [{ name: 'desktop', width: 1440, height: 900 }, { name: 'tablet', width: 834, height: 1112 }, { name: 'phone', width: 390, height: 844, isMobile: true, hasTouch: true },
+  { name: 'small phone', width: 320, height: 640, isMobile: true, hasTouch: true }]; // WCAG 2.2 reflow: no sideways scrolling at 320px
 
 async function checkPage(browser, page, vp, opts) {
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, isMobile: !!vp.isMobile, hasTouch: !!vp.hasTouch, reducedMotion: opts.reduced ? 'reduce' : 'no-preference' });
@@ -101,7 +102,7 @@ async function checkPage(browser, page, vp, opts) {
     return { out, links: [...new Set(links)], title: document.title, h1: document.querySelectorAll('h1').length };
   }, !!vp.isMobile);
   found.out.forEach(([s, k, t]) => add(s, k, t));
-  if (!opts.reduced && vp.name !== 'tablet' && opts.axe) {
+  if (!opts.reduced && ['desktop', 'phone'].includes(vp.name) && opts.axe) {
     try {
       await pg.addScriptTag({ path: opts.axe });
       const res = await pg.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, n: v.nodes.length, where: v.nodes.slice(0, 2).map(n => n.target.join(' ')).join(', ') })));
@@ -176,7 +177,7 @@ function lighthouse(url) {
   const lh = flag('lighthouse') ? (say('Running Lighthouse on the home page…'), lighthouse(base)) : null;
   const report = { checkedAt: new Date().toISOString(), url: base, pages: list, viewports: VIEWPORTS.map(v => `${v.name} ${v.width}px`).concat('phone with reduced motion', 'keyboard'), errors, warnings, passed: errors === 0, issues, summary, lighthouse: lh };
   fs.writeFileSync('qa-report.json', JSON.stringify(report, null, 2));
-  const md = [`# Quality check`, '', `${new Date().toLocaleString()} · ${list.length} page(s) at desktop, tablet and phone size, with reduced motion and by keyboard.`, '',
+  const md = [`# Quality check`, '', `${new Date().toLocaleString()} · ${list.length} page(s) at desktop, tablet, phone and small phone size, with reduced motion and by keyboard.`, '',
     errors ? `**${errors} problem(s) to fix**, ${warnings} warning(s).` : `**No problems found.** ${warnings} warning(s).`, '',
     lh ? (lh.error ? `Lighthouse: ${lh.error}` : `Lighthouse (home page): performance ${lh.performance}, accessibility ${lh.accessibility}, best practices ${lh.bestPractices}, SEO ${lh.seo}. LCP ${lh.lcp}, CLS ${lh.cls}, TBT ${lh.tbt}. ${lh.note}`) : 'Lighthouse: not run this time.', '',
     ...['error', 'warning'].flatMap(sev => { const xs = issues.filter(i => i.severity === sev); return xs.length ? [`## ${sev === 'error' ? 'Problems' : 'Warnings'}`, '', ...xs.map(i => `- **${i.page}** (${i.viewport}) ${i.kind}: ${i.text}`), ''] : []; })].join('\n');

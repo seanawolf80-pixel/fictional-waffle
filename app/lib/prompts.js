@@ -117,7 +117,7 @@ Save it (fonts, colors, layout, motion, and the Taste dials: ${dials(b)}) to a f
   },
   build: {
     title: 'Build the full website',
-    prompt: (b, extra, ctx) => `Read DIRECTION.md and PRODUCT.md, then build the full website in that direction. Use the design-taste-frontend and impeccable skills for every decision, and emil-design-eng for all motion.
+    prompt: (b, extra, ctx) => `Read DIRECTION.md, PRODUCT.md and SEO-PRINCIPLES.md. First write SEO-PLAN.md (section 2 of the principles), so pages, headings and copy are planned around what customers search for. Then build the full website in that direction. Use the design-taste-frontend and impeccable skills for every decision, and emil-design-eng for all motion.
 
 Put all website files in a subfolder called site.
 Pages: ${b.pages && b.pages.trim() ? b.pages.trim() : 'Home, About, Services, Contact'}.
@@ -190,30 +190,23 @@ Stop only when a full pass finds zero problems. Then give me a short report of w
   },
   seo: {
     title: 'SEO optimiser',
-    prompt: (b, extra, ctx) => `Make this site as well optimised for Google as possible, especially for local search. Work through these steps and fix everything you find.
+    prompt: (b, extra, ctx) => `Make this site as easy to find on Google as possible, especially for local search, by applying every section of SEO-PRINCIPLES.md. This is an SEO step, not a redesign: principle 10 applies to this site, whether it's new or already live.
 
-1. Keywords. From PRODUCT.md, the brief and the site's copy, work out what real customers would type into Google to find this business${b.address ? ` near ${b.address}` : ''}: one main keyword per page (for example "family dentist in Austin" for the home page, "children's dentist Austin" for a kids' services page) plus 2-3 related phrases. Save the plan to SEO-PLAN.md as a table: page, main keyword, related phrases, title, meta description.
-2. On every page, using that plan:
-   - A unique title of 50-60 characters with the main keyword first and the business name last.
-   - A unique meta description of 140-160 characters with the keyword and a clear reason to click.
-   - Exactly one H1 containing the main keyword naturally; H2/H3 in order, no skipped levels.
-   - Work the keyword and related phrases into the first paragraph and a few headings, naturally. Never stuff keywords or add filler. If a service page is thin (under about 300 words), add genuinely useful content: what's included, who it's for, what happens, FAQs. Only real facts from PRODUCT.md, CURRENT-SITE.md or the brief; never invent prices, awards, reviews or numbers.
-   - A canonical link, lang attribute and viewport tag.
-   - Open Graph and Twitter share tags with a share image (1200 x 630, under 300KB) in the site folder.
-   - Descriptive alt text on every image (what's in it, mentioning the place or service where it fits naturally). Width and height on every image, loading="lazy" on images below the top of the page, and every image compressed (WebP under 200KB).
-   - Descriptive internal links between related pages (not "click here"), and a tap-to-call phone link.
-3. Local SEO: LocalBusiness JSON-LD on the home page using the most specific type (for example Dentist, Plumber, Restaurant), with name, address, phone, opening hours, geo area served, URL, logo and image. Add FAQPage JSON-LD where there's an FAQ. Make sure name, address and phone are written exactly the same everywhere on the site.
-4. Site files: sitemap.xml listing every real page (not the thank-you or 404 pages), robots.txt pointing to it, a favicon, and a friendly 404 page.
+1. Before changing anything, take a screenshot of every page with Playwright at ${ctx.previewUrl}, at 1440px and 375px wide, into .app/seo-before.
+2. Plan. Update SEO-PLAN.md (or write it) as a table: page, main phrase, related phrases, title, meta description. Work it out from PRODUCT.md, the brief, the site's own words${b.address ? `, the location (${b.address})` : ''} and a quick look at who shows up in search now. Note the sources and date.
+3. Go through every page and fix what doesn't meet the principles: title, description, headings, opening paragraph, unclear or missing answers, link text, alt text, image sizes, share tags with a 1200 x 630 image, canonical, structured data. Leave alone what's already good.
+4. Local: if the business serves an area, make the service areas clear and consistent. Add suburb pages only where section 4 of the principles allows it, and tell me what's needed for the rest.
+5. Site files: sitemap.xml, robots.txt, favicon and a friendly 404 page.
 
 Business details:
 ${details(b)}
 Leave out any detail marked [not provided] rather than making one up. ${b.domain ? '' : 'If the website address is not provided, use https://example.com in canonical links, the sitemap and robots.txt, and list it as a to-do.'}
 
-5. Check your work with the app's SEO checker and keep fixing until the score is 95 or more (or only items you can't fix without real information are left):
+6. Check your work with the app's SEO checker and keep fixing until the score is 95 or more (or only items you can't fix without real information are left). It's this app's own checklist, not a Google score:
    node "${ctx.seoCheck}" site
-6. Then, if you can, run a Lighthouse check on the home page at ${ctx.previewUrl} (for example: npx --yes lighthouse ${ctx.previewUrl} --only-categories=seo,performance,accessibility,best-practices --output=json --output-path=.app/lighthouse.json --chrome-flags="--headless=new" --quiet) and fix what it flags until SEO is 100 and performance is 90 or more. If Lighthouse can't run on this computer, skip this step and say so.
-7. Open every page with Playwright at 1440px and 375px wide and check nothing broke while you made these changes (no console errors, no broken images or links, no sideways scrolling on phones). Fix anything that did.
-8. Write SEO-REPORT.md in plain English for a business owner: the final score, the keywords each page now targets, what you changed, and a short list of things only the owner can do (set up and verify a Google Business Profile with the same name, address and phone; ask happy customers for Google reviews; submit the sitemap in Google Search Console once the site is live; add the real domain if it's missing).
+7. Then, if you can, run Lighthouse on the home page at ${ctx.previewUrl} (for example: npx --yes lighthouse ${ctx.previewUrl} --only-categories=seo,performance,accessibility,best-practices --output=json --output-path=.app/lighthouse.json --chrome-flags="--headless=new" --quiet) and fix what it flags without changing the design. Report the real numbers. If Lighthouse can't run on this computer, skip this step and say so.
+8. Take the same screenshots again into .app/seo-after and compare each pair. Undo any visual change that isn't new content you meant to add. Check there are no console errors, broken images or links, or sideways scrolling on phones, and that every form, phone, SMS and email link still works. Use a pretend reply for form tests; never send a real enquiry.
+9. Write SEO-REPORT.md in plain English for a business owner: the final score, the search each page now targets, what you changed, anything you couldn't verify, and a short list of things only the owner can do (set up and verify a Google Business Profile with the same name, address and phone; ask happy customers for Google reviews; submit the sitemap in Google Search Console once the site is live; add the real domain if it's missing; any suburb details needed).
 
 ${PREVIEW_NOTE(ctx.previewUrl)} ${COMMIT}`,
   },
@@ -466,6 +459,7 @@ function contextRules(stage, has, ctx = {}) {
   if (has.shop) out += shopRules(stage);
   if (has.improve) out += improveRules(stage);
   if (ctx.fonts && STUDIO_STAGES.includes(stage)) out += fontRules(stage, has, ctx.fonts);
+  if (SEO_STAGES.includes(stage)) out += seoRules(stage, has);
   if (STUDIO_STAGES.includes(stage)) out += `
 
 SMOO STUDIO STANDARD: follow STUDIO-STANDARD.md (the studio's design, motion and conversion standard) and DESIGN-PLAN.md (this site's industry strategy, animation level, suggested libraries and components) in this step.${has.brand ? ' BRAND.md still wins on logo, colours, fonts and tone.' : ''} Never invent testimonials, qualifications, statistics, accreditations or results.`;
@@ -473,6 +467,20 @@ SMOO STUDIO STANDARD: follow STUDIO-STANDARD.md (the studio's design, motion and
 }
 
 const STUDIO_STAGES = ['directions', 'pick', 'build', 'review', 'motion', 'test', 'shop', 'understand', 'elevate', 'compare', 'feedback', 'final', 'custom'];
+
+// Every step that can change a site keeps to the SEO principles (app/kit/SEO-PRINCIPLES.md, copied into the site's folder).
+const SEO_STAGES = ['build', 'shop', 'elevate', 'seo', 'review', 'motion', 'test', 'photos', 'genphotos', 'feedback', 'final', 'custom', 'handover'];
+function seoRules(stage, has) {
+  if (stage === 'seo') return has.improve ? `
+
+EXISTING DESIGN: the look of this site is approved. Do not restyle anything in this step.` : '';
+  if (['build', 'shop', 'elevate'].includes(stage)) return `
+
+SEO: follow SEO-PRINCIPLES.md for every page you make or change, as part of the design rather than something added afterwards. Good design and clear, honest copy come first; the principles never justify clutter.${stage === 'elevate' ? ' This step is a redesign the owner asked for, so the design may change, but page addresses and what already works in search must be kept.' : ''}`;
+  return `
+
+SEO: keep the site within SEO-PRINCIPLES.md. Whatever you change, keep its titles, descriptions, headings, canonical links, structured data and page addresses intact, and give any new page or content the same care. Don't make SEO changes that weren't asked for, and never change the design for SEO.`;
+}
 
 // Fonts come from the font library (app/kit/fonts.json), so sites don't fall back on the same few AI-default fonts.
 function fontRules(stage, has, tool) {

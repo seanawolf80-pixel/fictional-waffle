@@ -489,7 +489,7 @@ function render(p) {
 
       `}
       <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">SEO</h2>${p.seo ? `<span class="tag ${p.seo.score >= 90 ? 'ok' : p.seo.score >= 70 ? 'run' : 'err'}" style="font-size:14px">Score ${p.seo.score}/100</span>` : ''}</div>
-        <p class="muted small">How well the site is set up to be found on Google. "Check score" is instant and free. "Optimise SEO" has Claude choose the search words for each page and fix everything until it scores 95 or more.</p>
+        <p class="muted small">Every site is built and updated with the SEO principles automatically. "Check score" is instant and free, and is this app's own checklist, not a Google score. "Optimise SEO" has Claude go over the whole site again without changing its design.</p>
         <div class="row"><button class="btn small ghost" id="seoCheck" ${!p.hasSite ? 'disabled' : ''}>Check score</button>
           <button class="btn small" data-run="seo" ${busy || !p.hasSite ? 'disabled' : ''}>Optimise SEO</button>
           ${p.seoReport ? '<a href="#" data-toggle="seoText" class="small">Read the SEO report</a>' : ''}</div>
