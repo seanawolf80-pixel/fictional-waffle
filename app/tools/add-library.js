@@ -9,11 +9,9 @@
 //   node add-library.js --list                           (what's available, with licences)
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
-const { execFileSync } = require('child_process');
+const packages = require('../lib/packages');
 
 const REGISTRY = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'kit', 'registry.json'), 'utf8')).libraries;
-const CACHE = path.join(process.env.WEBSITE_BUILDER_HOME || path.join(os.homedir(), '.website-builder'), 'packages');
 const args = process.argv.slice(2);
 const opt = n => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : null; };
 const flag = n => args.includes(`--${n}`);
@@ -32,23 +30,7 @@ const manifestFile = path.join(vendor, 'manifest.json');
 const readManifest = () => { try { return JSON.parse(fs.readFileSync(manifestFile, 'utf8')); } catch { return {}; } };
 
 function ensurePackage(l) {
-  const dir = path.join(CACHE, `${l.package.replace('/', '__')}@${l.version}`);
-  const pkgDir = path.join(dir, 'node_modules', ...l.package.split('/'));
-  if (fs.existsSync(path.join(pkgDir, 'package.json'))) return pkgDir;
-  fs.mkdirSync(dir, { recursive: true });
-  say(`Installing ${l.package}@${l.version} from npm (once, then cached)…`);
-  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  try {
-    execFileSync(npm, ['install', '--no-save', '--no-audit', '--no-fund', '--ignore-scripts', '--prefix', dir, `${l.package}@${l.version}`], { stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
-  } catch (e) { fail(`npm could not install ${l.package}@${l.version}: ${String(e.stderr || e.message).slice(0, 400)}. Use native CSS/JS instead and say so.`); }
-  if (!fs.existsSync(pkgDir)) fail(`${l.package} did not install.`);
-  return pkgDir;
-}
-
-function writeThirdParty(m) {
-  const rows = Object.entries(m).map(([id, e]) => `| ${id} | ${e.package}@${e.version} | ${e.licence} | ${e.docs} | ${e.files.join('<br>')} |`);
-  fs.writeFileSync(path.join(site, 'THIRD-PARTY.md'), `# Third-party code in this website\n\nKept up to date by the Website Builder. Each library's own licence file is in vendor/<name>/.\n\n| Library | Version | Licence | Docs | Files |\n|---|---|---|---|---|\n${rows.join('\n') || '| (none) | | | | |'}\n`);
-  if (!rows.length) { try { fs.rmSync(path.join(site, 'THIRD-PARTY.md')); } catch {} }
+  try { return packages.ensurePackage(l.package, l.version, say); } catch (e) { return fail(`${e.message} Use native CSS/JS instead and say so.`); }
 }
 
 if (flag('remove-unused')) {
@@ -66,7 +48,7 @@ if (flag('remove-unused')) {
     }
   }
   if (Object.keys(m).length) fs.writeFileSync(manifestFile, JSON.stringify(m, null, 2)); else { fs.rmSync(vendor, { recursive: true, force: true }); }
-  writeThirdParty(m);
+  packages.writeThirdParty(site);
   say(removed.length ? `Removed: ${removed.join(', ')}` : 'Nothing unused.');
   process.exit(0);
 }
@@ -101,7 +83,7 @@ if (licFile) fs.copyFileSync(path.join(pkgDir, licFile), path.join(dest, licFile
 else fs.writeFileSync(path.join(dest, 'LICENCE.txt'), `${l.package}@${l.version}\nLicence: ${l.licence}\nDocs: ${l.docs}\n`);
 m[id] = { package: l.package, version: l.version, licence: l.licence, docs: l.docs, files: [...files], iconsOnly: !!l.iconsDir, addedAt: new Date().toISOString() };
 fs.writeFileSync(manifestFile, JSON.stringify(m, null, 2));
-writeThirdParty(m);
+packages.writeThirdParty(site);
 say(`Added ${id} ${l.version}: ${[...files].map(f => `vendor/${id}/${f}`).join(', ')}`);
 if (l.iconsDir) say('Inline each icon\'s SVG where it is used and keep its class="lucide lucide-NAME" so the licence record stays accurate. Give decorative icons aria-hidden="true".');
 if (l.note) say(`Note: ${l.note}`);

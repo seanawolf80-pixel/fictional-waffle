@@ -1,6 +1,7 @@
 /* Smoo kit: design tokens. Override these per site (brand colours, fonts, radius) in the site's own CSS.
    Fluid type and spacing scale from 375px to 1440px wide. */
 :root {
+  /* Fonts: set by assets/type/type.css (app/tools/fonts.js). These defaults never ship. */
   --kit-font-display: system-ui, sans-serif;
   --kit-font-body: system-ui, sans-serif;
   --kit-ink: #1c1a17; --kit-muted: #6b645b; --kit-paper: #faf8f4; --kit-line: #e7e1d7;

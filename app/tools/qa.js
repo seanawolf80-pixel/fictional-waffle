@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync, spawnSync } = require('child_process');
+const fontLibrary = require('../lib/fonts');
 
 const args = process.argv.slice(2);
 const opt = n => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : null; };
@@ -166,6 +167,9 @@ function lighthouse(url) {
   const req = await pw.request.newContext();
   for (const l of links) { try { const r = await req.get(l, { timeout: 15000 }); if (r.status() >= 400) all.push({ page: '(links)', viewport: '-', severity: 'error', kind: 'broken link', text: `${r.status()} ${l.replace(base, '/')}` }); } catch {} }
   await req.dispose(); await browser.close();
+  // Sites made before the font library keep the fonts their owner approved, so there it's only a warning.
+  const hasLibraryFonts = !!fontLibrary.manifestOf(siteDir);
+  for (const i of fontLibrary.checkSite(siteDir)) all.push({ page: i.file || '(whole site)', viewport: '-', severity: hasLibraryFonts ? i.severity : 'warning', kind: 'fonts', text: i.text });
   // The same problem on several sizes counts once.
   const seen = new Set(); const issues = all.filter(i => { const k = `${i.page}|${i.kind}|${i.text}`; if (seen.has(k)) return false; seen.add(k); return true; });
   const errors = issues.filter(i => i.severity === 'error').length, warnings = issues.length - errors;

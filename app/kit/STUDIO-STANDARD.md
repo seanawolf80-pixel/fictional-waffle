@@ -13,7 +13,7 @@ Do not produce generic AI-generated websites, repetitive templates or websites t
 Apply the design principles demonstrated by Apple, Linear, Stripe and leading independent digital design studios:
 - Clear visual hierarchy.
 - Deliberate use of negative space.
-- Exceptional typography.
+- Exceptional typography, using real typefaces from the Smoo font library chosen for this business. Never the default AI fonts (Inter, Poppins, Montserrat, Playfair Display, Space Grotesk, Fraunces and similar).
 - High-quality, contextually relevant photography.
 - Clear and compelling value propositions.
 - Purposeful animation.

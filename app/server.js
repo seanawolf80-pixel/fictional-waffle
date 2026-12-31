@@ -18,6 +18,7 @@ const MAKE_PHOTO = path.join(__dirname, 'tools', 'make-photo.js');
 const FETCH_SITE = path.join(__dirname, 'tools', 'fetch-site.js');
 const SEO_CHECK = path.join(__dirname, 'tools', 'seo-check.js');
 const ADD_LIBRARY = path.join(__dirname, 'tools', 'add-library.js');
+const FONTS = path.join(__dirname, 'tools', 'fonts.js');
 const ADD_COMPONENT = path.join(__dirname, 'tools', 'add-component.js');
 const QA = path.join(__dirname, 'tools', 'qa.js');
 const KIT_README = path.join(__dirname, 'kit', 'components', 'README.md');
@@ -256,9 +257,9 @@ function runOnce(slug, stageKey, extra) {
     fs.writeFileSync(path.join(projDir(slug), 'STUDIO-STANDARD.md'), settings.studioStandard());
     designEngine.writePlan(projDir(slug), p.brief, ROOT);
     const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE, seoCheck: SEO_CHECK,
-      addLibrary: ADD_LIBRARY, addComponent: ADD_COMPONENT, qa: QA, kitReadme: KIT_README, live: p.netlify && p.netlify.url ? (p.netlify.domain ? `https://${p.netlify.domain}` : p.netlify.url) : '' };
+      addLibrary: ADD_LIBRARY, fonts: FONTS, addComponent: ADD_COMPONENT, qa: QA, kitReadme: KIT_README, live: p.netlify && p.netlify.url ? (p.netlify.domain ? `https://${p.netlify.domain}` : p.netlify.url) : '' };
     const has = { brand: fs.existsSync(path.join(projDir(slug), 'BRAND.md')), current: fs.existsSync(path.join(projDir(slug), 'CURRENT-SITE.md')), shop: needsShop(p.brief), improve: p.mode === 'improve' };
-    const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx) + contextRules(stageKey, has);
+    const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx) + contextRules(stageKey, has, ctx);
     if (!claudeBin) claudeBin = await findClaude();
     if (!claudeBin) { emit(slug, { kind: 'error', text: 'Claude Code was not found on this computer. See the setup steps in the README.' }); return resolve(false); }
     const tools = ['Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'Skill', 'Task', 'TodoWrite', 'WebFetch', 'WebSearch', 'mcp__playwright'];

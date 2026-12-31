@@ -105,7 +105,7 @@ ${briefBlock(b)}
 
 Taste dials I'd like as a starting point: ${dials(b)}.
 
-Also write the 3 directions to a file called directions.json in this folder, as a JSON array. Each item: {"name": string, "mood": string, "fonts": string, "palette": [{"name": string, "hex": "#rrggbb"}], "layout": string, "motion": string, "level": number, "signature": string, "recommended": boolean, "why": string}. Only one item has "recommended": true, and its "why" says why you recommend it.
+Also write the 3 directions to a file called directions.json in this folder, as a JSON array. Each item: {"name": string, "mood": string, "fonts": string (the font names and what each is for), "headingFont": string, "bodyFont": string (both are font library ids, like "besley"), "palette": [{"name": string, "hex": "#rrggbb"}], "layout": string, "motion": string, "level": number, "signature": string, "recommended": boolean, "why": string}. Only one item has "recommended": true, and its "why" says why you recommend it.
 
 Don't build anything yet. I will pick a direction next.`,
   },
@@ -459,12 +459,13 @@ ${b.extra || '-'}
 }
 
 // Added to every step once a brand guide or the current website has been read.
-function contextRules(stage, has) {
+function contextRules(stage, has, ctx = {}) {
   if (stage === 'existing' || stage === 'brand') return '';
   let out = has.brand ? brandRules(stage) : '';
   if (has.current) out += currentRules(stage, has.brand);
   if (has.shop) out += shopRules(stage);
   if (has.improve) out += improveRules(stage);
+  if (ctx.fonts && STUDIO_STAGES.includes(stage)) out += fontRules(stage, has, ctx.fonts);
   if (STUDIO_STAGES.includes(stage)) out += `
 
 SMOO STUDIO STANDARD: follow STUDIO-STANDARD.md (the studio's design, motion and conversion standard) and DESIGN-PLAN.md (this site's industry strategy, animation level, suggested libraries and components) in this step.${has.brand ? ' BRAND.md still wins on logo, colours, fonts and tone.' : ''} Never invent testimonials, qualifications, statistics, accreditations or results.`;
@@ -472,6 +473,33 @@ SMOO STUDIO STANDARD: follow STUDIO-STANDARD.md (the studio's design, motion and
 }
 
 const STUDIO_STAGES = ['directions', 'pick', 'build', 'review', 'motion', 'test', 'shop', 'understand', 'elevate', 'compare', 'feedback', 'final', 'custom'];
+
+// Fonts come from the font library (app/kit/fonts.json), so sites don't fall back on the same few AI-default fonts.
+function fontRules(stage, has, tool) {
+  const cmd = `node "${tool}"`;
+  const brand = has.brand ? ` The brand's own fonts in BRAND.md come first: use their real names, and install them with ${cmd} add --site site --heading "NAME" --body "NAME" --brand. If one is a paid font, use the font files the business supplied if there are any, or the closest library font, and tell me.` : '';
+  const source = `Every font on this site comes from the Smoo font library, never from memory. This replaces the font lists, dealt pairings and Google Fonts links in the design skills (including design-taste-frontend's start.mjs types and library/type.json).${brand}`;
+  if (stage === 'directions') return `
+
+FONTS: ${source}
+- Start from the shortlist in DESIGN-PLAN.md. See more with: ${cmd} pairs --industry NAME, or ${cmd} list --use heading (also --use body, --kind serif, --feel warm). You may pair any heading font with any body font.
+- Choose fonts for this business's character and say why in one sentence. ${has.brand ? 'Use the same brand fonts in all 3 directions.' : 'Give each direction a different heading font.'}
+- When directions.json is written, run: ${cmd} check --directions directions.json${has.brand ? ' --brand' : ''}   Fix what it reports until it passes.${has.brand ? '' : ' If the brief itself asks for a font by name, use that font and add --brand to the command.'}`;
+  if (stage === 'pick') return `
+
+FONTS: ${source} Write the chosen heading and body font in DIRECTION.md with their library ids. If I asked for a mix or a different feel, choose again from the library.`;
+  if (stage === 'build' || stage === 'elevate') return `
+
+FONTS: ${source}
+- ${stage === 'build' ? 'Before writing any CSS, install the fonts named in DIRECTION.md. If DIRECTION.md names a font that is not in the library, keep it if I asked for it by name (add --brand); otherwise pick the closest library font and update DIRECTION.md' : "Replace the site's current fonts with a better pair from the library, unless BRAND.md or the logo depends on them, or the site already uses library fonts. Update DIRECTION.md"}: ${cmd} add --site site --heading ID --body ID
+- Put the lines it prints in the <head> of every page and use var(--font-heading) and var(--font-body) in the CSS. Never type font names by hand, link to Google Fonts, or leave text in the computer's default font.
+- Set sizes, line height and letter spacing for the actual typeface, and use only weights it has.
+- Before you finish, run ${cmd} check --site site and fix every problem.`;
+  if (['understand', 'compare'].includes(stage)) return '';
+  return `
+
+FONTS: ${source} Keep the fonts this site already has unless I ask for a change${stage === 'review' ? ' (including in /impeccable typeset: improve size, weight and spacing, not the typefaces)' : ''}. To change them, choose from ${cmd} pairs or list, run ${cmd} add --site site --heading ID --body ID, and update DIRECTION.md. If site/assets/type exists, finish with ${cmd} check --site site and fix every problem.`;
+}
 
 function improveRules(stage) {
   if (['understand', 'compare', 'elevate'].includes(stage)) return '';
