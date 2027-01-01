@@ -15,7 +15,7 @@ const FIELDS = [
   { key: 'business', label: 'What you do, in one sentence', need: 'required', ph: 'Family dental clinic in Austin, Texas' },
   { key: 'audience', label: 'Who it is for', hint: 'your ideal customer', need: 'required', ph: 'Parents aged 30-45 who are nervous about dentists' },
   { key: 'action', label: 'What visitors should do on the site', hint: 'book a call, buy, sign up…', need: 'required', ph: 'Book a first visit' },
-  { key: 'likes', label: 'Websites whose look you like', hint: '2-3 sites. References beat adjectives.', need: 'recommended', ph: 'aesop.com, onemedical.com' },
+  { key: 'likes', label: 'Reference websites I like', hint: 'paste 2 to 5 links, one per line, and say what you like about each. Claude opens them in a real browser before it designs anything, and uses them for ideas, never to copy', need: 'recommended', area: true, ph: 'https://www.aesop.com - calm, lots of space\nhttps://www.onemedical.com - friendly photos, easy booking' },
   { key: 'avoid', label: 'Vibe to avoid', need: 'recommended', ph: 'Cold clinical blue-and-white stock photos' },
   { key: 'pages', label: 'Pages', hint: 'change if you like', need: 'optional', ph: 'Home, About, Services, Pricing, Contact', def: 'Home, About, Services, Contact' },
   { key: 'address', label: 'Address', need: 'recommended', ph: '123 Main St, Austin, TX 78701' },
@@ -159,7 +159,7 @@ async function newSite() {
     <button class="btn ghost" id="eg">Fill in the guide's example</button></div>`;
   const root = document.getElementById('brief');
   document.getElementById('eg').onclick = () => {
-    const ex = { name: 'Smile Street Dental', business: 'Family dental clinic in Austin, Texas', audience: 'Parents aged 30-45 who are nervous about dentists', action: 'Book a first visit', likes: 'aesop.com, onemedical.com', avoid: 'Cold clinical blue-and-white stock photos' };
+    const ex = { name: 'Smile Street Dental', business: 'Family dental clinic in Austin, Texas', audience: 'Parents aged 30-45 who are nervous about dentists', action: 'Book a first visit', likes: 'https://www.aesop.com - calm, lots of space\nhttps://www.onemedical.com - friendly photos, easy booking', avoid: 'Cold clinical blue-and-white stock photos' };
     for (const [k, v] of Object.entries(ex)) root.querySelector(`[data-k="${k}"]`).value = v;
   };
   let warned = false;
@@ -341,7 +341,7 @@ const STEP_INFO = {
   build: 'Builds every page in your chosen look, with real copy and a working contact form.',
   review: 'Impeccable critique, audit, layout, typeset and polish: the agency review round.',
   motion: 'Emil Kowalski’s skills make every animation fast and smooth, and cut cheap ones.',
-  test: 'Claude opens the site in Chrome at desktop and phone size, clicks everything and fixes what breaks, until zero problems.',
+  test: 'Claude opens the site in Chrome at desktop and phone size, clicks everything and fixes what breaks, until zero problems. Saves a picture of every page for you to look at.',
   seo: 'SEO optimiser: picks the Google search words for each page, fixes titles, headings, text, images, share tags and local business details, then re-checks until it scores 95+ and writes a plain report.',
   photos: 'Puts your own photos in place of the placeholders, cropped, compressed and with alt text.',
   chatgptprompts: 'Writes a ready-to-paste ChatGPT prompt for each empty photo spot, with the file name and size. Shown below under "Make it yours".',
@@ -412,6 +412,32 @@ function planCard(p) {
   </details>`;
 }
 
+// The websites the owner likes: what was seen, and Claude's notes on them.
+function referencesCard(p) {
+  const r = p.references, busy = !!p.running;
+  const src = (s, f) => `/api/projects/${esc(p.slug)}/refshot?f=${encodeURIComponent(`${s.folder}/${f}`)}&t=${encodeURIComponent(p.done.references || '')}`;
+  const pic = (s, kind) => { const f = s.pictures.find(x => x.startsWith(kind)); return f ? `<a href="${src(s, f)}" target="_blank" rel="noopener"><img loading="lazy" src="${src(s, f)}" alt="${esc(s.host)}, ${kind} view"></a>` : ''; };
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Reference websites</h2>${r.read ? '<span class="tag ok">looked at</span>' : r.links.length ? '<span class="tag">not looked at yet</span>' : ''}</div>
+    <p class="muted small">Claude opens the websites you like in a real browser, on computer and phone size, and notes their layout, style and lettering. Your designs take ideas from them and never copy their words, pictures or code.</p>
+    ${!r.links.length ? '<p class="small"><a href="#" data-edit>Add links to the brief</a> under "Reference websites I like", then save.</p>'
+      : r.read ? r.sites.map(s => `<div class="ref"><b class="small">${esc(s.host)}</b>${s.note ? ` <span class="small muted">${esc(s.note)}</span>` : ''}
+        ${s.ok ? `<div class="pics">${pic(s, 'desktop')}${pic(s, 'phone')}</div>` : `<p class="small" style="margin:4px 0">Could not be opened: ${esc(s.problem)}</p>`}</div>`).join('')
+      : `<ul class="small" style="margin:0;padding-left:20px">${r.links.map(l => `<li>${esc(l.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}${l.note ? ` <span class="muted">${esc(l.note)}</span>` : ''}</li>`).join('')}</ul>`}
+    ${r.extra ? `<p class="small muted">Only the first ${r.links.length} links are used. Move your favourites to the top of the list.</p>` : ''}
+    ${r.links.length ? `<div class="row" style="margin-top:12px"><button class="btn small ${r.read ? 'ghost' : ''}" data-run="references" ${busy ? 'disabled' : ''}>${r.read ? 'Look at them again' : 'Look at them now'}</button>
+      ${r.read ? '<a href="#" data-toggle="refText" class="small">Read Claude\'s notes</a>' : p.mode === 'improve' ? '' : '<span class="small muted">Or just press "Show me 3 directions" and it happens first.</span>'}</div>` : ''}
+    ${r.notes ? `<pre id="refText" style="display:none;white-space:pre-wrap;font-size:13px">${esc(r.notes)}</pre>` : ''}
+  </div>`;
+}
+
+// Pictures of the finished pages, taken by the quality check.
+function finalShots(p) {
+  if (!p.finalShots || !p.finalShots.length) return '';
+  const img = (n, kind) => { const u = `/api/projects/${esc(p.slug)}/shot?f=final/${encodeURIComponent(n)}-${kind}.png&t=${encodeURIComponent(p.qa ? p.qa.checkedAt : '')}`; return `<a href="${u}" target="_blank" rel="noopener"><img loading="lazy" src="${u}" alt="${esc(n)} page, ${kind} view"></a>`; };
+  return `<details style="margin-top:8px"><summary class="small">Pictures of every page on computer and phone (${p.finalShots.length})</summary>
+    ${p.finalShots.map(s => `<div class="ref"><b class="small">${esc(s.name.replace(/^index$/, 'home'))}</b><div class="pics">${s.desktop ? img(s.name, 'desktop') : ''}${s.phone ? img(s.name, 'phone') : ''}</div></div>`).join('')}</details>`;
+}
+
 function qaCard(p) {
   const q = p.qa, lh = q && q.lighthouse;
   const score = (n, label) => `<span class="tag ${n >= 90 ? 'ok' : n >= 50 ? 'run' : 'err'}">${label} ${n}</span>`;
@@ -421,6 +447,7 @@ function qaCard(p) {
       ${q ? `<span class="small muted">Last checked ${esc(new Date(q.checkedAt).toLocaleString())}</span>` : ''}</div>
     ${lh && !lh.error ? `<div class="row" style="margin-top:10px">${score(lh.performance, 'Performance')}${score(lh.accessibility, 'Accessibility')}${score(lh.bestPractices, 'Best practices')}${score(lh.seo, 'SEO')}</div><p class="small muted">LCP ${esc(lh.lcp || '-')} · CLS ${esc(lh.cls || '-')} · TBT ${esc(lh.tbt || '-')} (measured on this computer)</p>` : lh && lh.error ? `<p class="small muted">${esc(lh.error)}</p>` : ''}
     ${q && q.issues.length ? `<details style="margin-top:8px"><summary class="small">What it found (${q.errors + q.warnings})</summary>${q.issues.map(i => `<div class="small">• <b>${esc(i.page)}</b> <span class="muted">${esc(i.viewport)}</span> ${esc(i.kind)}: ${esc(i.text)}${i.severity === 'warning' ? ' <span class="muted">(warning)</span>' : ''}</div>`).join('')}</details>` : ''}
+    ${finalShots(p)}
   </div>`;
 }
 
@@ -461,6 +488,8 @@ function render(p) {
           ${p.currentMd ? '<a href="#" data-toggle="currentText" class="small">Show what Claude found</a>' : ''}</div>
         ${p.currentMd ? `<pre id="currentText" style="display:none;white-space:pre-wrap;font-size:13px">${esc(p.currentMd)}</pre>` : ''}
       </div>
+
+      ${p.mode === 'improve' && !p.references.links.length ? '' : referencesCard(p)}
 
       ${p.mode === 'improve' ? improveCard(p, busy, remaining) + shotsCard(p) : `
       <div class="card"><h2>2. Pick a look</h2>

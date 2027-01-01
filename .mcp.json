@@ -2,7 +2,11 @@
   "mcpServers": {
     "playwright": {
       "command": "npx",
-      "args": ["@playwright/mcp@latest"]
+      "args": [
+        "-y",
+        "@playwright/mcp@0.0.88",
+        "--isolated"
+      ]
     },
     "figma": {
       "type": "http",

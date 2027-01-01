@@ -5,42 +5,22 @@
 // console errors, missing files, broken links, sideways scrolling, content that stays invisible,
 // small tap targets, unlabeled form fields, images without alt text, and accessibility with axe-core (WCAG 2.2 AA).
 // With --lighthouse it also runs Lighthouse on the home page (performance, accessibility, best practices, SEO).
+// Saves a full-page picture of every page at desktop and phone size in screenshots/final.
 // Writes qa-report.json and QA-REPORT.md in the current folder. Reports real measured results only.
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
-const { execFileSync, spawnSync } = require('child_process');
+const { spawnSync } = require('child_process');
 const fontLibrary = require('../lib/fonts');
+const { ensure, loadPlaywright, launch } = require('../lib/browser');
 
 const args = process.argv.slice(2);
 const opt = n => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : null; };
 const flag = n => args.includes(`--${n}`);
 const base = (opt('url') || 'http://localhost:4101/').replace(/\/?$/, '/');
 const siteDir = path.resolve(opt('site') || 'site');
-const REG = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'kit', 'registry.json'), 'utf8')).libraries;
-const CACHE = path.join(process.env.WEBSITE_BUILDER_HOME || path.join(os.homedir(), '.website-builder'), 'packages');
+const REG = require('../kit/registry.json').libraries;
 const say = s => process.stdout.write(s + '\n');
-
-function ensure(id) {
-  const l = REG[id]; const dir = path.join(CACHE, `${l.package}@${l.version}`); const pkg = path.join(dir, 'node_modules', l.package);
-  if (!fs.existsSync(path.join(pkg, 'package.json'))) {
-    say(`Installing ${l.package}@${l.version} for testing (once)…`); fs.mkdirSync(dir, { recursive: true });
-    execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install', '--no-save', '--no-audit', '--no-fund', '--prefix', dir, `${l.package}@${l.version}`], { stdio: 'ignore', shell: process.platform === 'win32' });
-  }
-  return pkg;
-}
-
-function loadPlaywright() {
-  try { return require(ensure('playwright-core')); } catch (e) { try { return require('playwright'); } catch { throw new Error(`Playwright could not be loaded: ${e.message}`); } }
-}
-
-async function launch(pw) {
-  const tries = [];
-  if (process.env.QA_CHROME) tries.push({ executablePath: process.env.QA_CHROME });
-  tries.push({ channel: 'chrome' }, { channel: 'msedge' }, {});
-  for (const t of tries) { try { return await pw.chromium.launch({ headless: true, ...t }); } catch {} }
-  throw new Error('No Chrome or Edge found to test with. Install Google Chrome.');
-}
+const SHOTS = path.join(process.cwd(), 'screenshots', 'final');
 
 function pages() {
   const only = opt('pages'); if (only) return only.split(',').map(s => s.trim());
@@ -102,6 +82,12 @@ async function checkPage(browser, page, vp, opts) {
     return { out, links: [...new Set(links)], title: document.title, h1: document.querySelectorAll('h1').length };
   }, !!vp.isMobile);
   found.out.forEach(([s, k, t]) => add(s, k, t));
+  if (!opts.reduced && ['desktop', 'phone'].includes(vp.name)) {
+    try {
+      await pg.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await pg.waitForTimeout(500);
+      await pg.screenshot({ path: path.join(SHOTS, `${page.replace(/\.html$/i, '').replace(/\//g, '-')}-${vp.name}.png`), fullPage: true, timeout: 30000 });
+    } catch (e) { add('warning', 'picture', `no ${vp.name} picture could be taken: ${e.message.split('\n')[0]}`); }
+  }
   if (!opts.reduced && ['desktop', 'phone'].includes(vp.name) && opts.axe) {
     try {
       await pg.addScriptTag({ path: opts.axe });
@@ -150,9 +136,10 @@ function lighthouse(url) {
 
 (async () => {
   const list = pages(); if (!list.length) throw new Error(`No pages found in ${siteDir}`);
-  const pw = loadPlaywright();
-  let axePath = null; try { axePath = path.join(ensure('axe-core'), 'axe.min.js'); } catch (e) { say(`axe-core unavailable: ${e.message}`); }
+  const pw = loadPlaywright(say);
+  let axePath = null; try { axePath = path.join(ensure('axe-core', say), 'axe.min.js'); } catch (e) { say(`axe-core unavailable: ${e.message}`); }
   const browser = await launch(pw);
+  if (!opt('pages')) fs.rmSync(SHOTS, { recursive: true, force: true }); // pictures of pages that no longer exist
   const all = []; const links = new Set(); const summary = [];
   for (const page of list) {
     say(`Checking ${page}…`);
@@ -182,6 +169,6 @@ function lighthouse(url) {
     lh ? (lh.error ? `Lighthouse: ${lh.error}` : `Lighthouse (home page): performance ${lh.performance}, accessibility ${lh.accessibility}, best practices ${lh.bestPractices}, SEO ${lh.seo}. LCP ${lh.lcp}, CLS ${lh.cls}, TBT ${lh.tbt}. ${lh.note}`) : 'Lighthouse: not run this time.', '',
     ...['error', 'warning'].flatMap(sev => { const xs = issues.filter(i => i.severity === sev); return xs.length ? [`## ${sev === 'error' ? 'Problems' : 'Warnings'}`, '', ...xs.map(i => `- **${i.page}** (${i.viewport}) ${i.kind}: ${i.text}`), ''] : []; })].join('\n');
   fs.writeFileSync('QA-REPORT.md', md);
-  say(`\n${errors} problem(s), ${warnings} warning(s). Full list in QA-REPORT.md and qa-report.json.`);
+  say(`\n${errors} problem(s), ${warnings} warning(s). Full list in QA-REPORT.md and qa-report.json. Pictures of every page are in screenshots/final.`);
   if (lh) say(lh.error ? lh.error : `Lighthouse: performance ${lh.performance}, accessibility ${lh.accessibility}, best practices ${lh.bestPractices}, SEO ${lh.seo}`);
 })().catch(e => { process.stderr.write(`QA could not run: ${e.message}\n`); process.exit(1); });

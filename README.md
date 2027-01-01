@@ -26,6 +26,8 @@ The home page has a **Setup check** that shows a green tick for everything that'
 1. **Brief.** Business, customer, what visitors should do, sites you like, the vibe to
    avoid, contact details and opening hours. The app tells you what's missing.
    Claude never makes up missing details.
+   Paste links under **Reference websites I like** and Claude opens them in a real
+   browser before it designs anything (see below).
 2. **Pick a look.** Claude proposes 3 directions with fonts and colours. Pick one, or
    describe a mix. It's saved to `DIRECTION.md`.
 3. **Build it.** Run each step yourself, or press **Autopilot**:
@@ -69,7 +71,7 @@ Every site follows the **Smoo Studio standard** (`app/kit/STUDIO-STANDARD.md`). 
 - **Technology registry** (`app/kit/registry.json`): approved libraries with pinned versions, docs and licences: GSAP with all its plugins, Lenis, Motion, Three.js, Lottie, Embla and Lucide. `app/tools/add-library.js` installs one from npm only when a site needs it. It copies just the browser files into `site/vendor/`, records the licence in `site/THIRD-PARTY.md`, and removes unused libraries with `--remove-unused`.
 - **Font library** (`app/kit/fonts.json`, `app/tools/fonts.js`): 108 typefaces and 65 ready-made pairs, matched to each industry. All are free for commercial websites (SIL Open Font License). Every site gets its own shortlist, and fonts already used for headlines on your other sites go to the back of the queue. The chosen fonts are copied into `site/assets/type/` with their licences, so nothing loads from Google. Overused AI fonts (Inter, Poppins, Playfair Display, Space Grotesk and so on) are refused unless they're in the business's own brand guide or you ask for one by name. The quality check reports any that slip in.
 - **Component library** (`app/kit/components/`): 13 working, accessible components that need no other code, plus design tokens and a motion system. They are before/after, multi-step quote form, accordion, mobile enquiry bar, carousel, testimonials, gallery with lightbox, image reveal, split headline, sticky story, service selector and stat counter, plus a scroll reveal. `app/tools/add-component.js` copies the ones a site needs. `demo.html` shows them all.
-- **Automated QA** (`app/tools/qa.js`): Playwright drives the installed Chrome. It checks every page at desktop, tablet and phone size, with reduced motion and by keyboard. It also runs axe-core accessibility checks (WCAG 2.2 AA) and Lighthouse. The test step runs it and fixes problems until it finds none, and the **Quality check** card runs it on demand.
+- **Automated QA** (`app/tools/qa.js`): Playwright drives the installed Chrome. It checks every page at desktop, tablet and phone size, with reduced motion and by keyboard. It also runs axe-core accessibility checks (WCAG 2.2 AA) and Lighthouse. The test step runs it and fixes problems until it finds none, and the **Quality check** card runs it on demand. It also saves a picture of every page at computer and phone size in `screenshots/final`, shown in that card.
 
 Research comes first: the directions step looks at real competitors and premium references, and writes `RESEARCH.md`.
 
@@ -93,6 +95,19 @@ WordPress hosting, or just the files) and press **Get it ready for the customer*
 checks the folder works on its own, switches the contact form to Formspree if it won't be
 on Netlify, sets the real domain, and writes `HOW-TO-HOST.md` for the customer inside the
 site folder. **Download site (.zip)** then gives you one file to send them. The files sit at the top of the zip (index.html is not inside a folder), so it can be dragged straight into Cloudflare Pages ("Upload assets") or Netlify Drop.
+
+## Reference websites I like
+
+Paste 2 to 5 links in the brief, one per line, with a few words on what you like about each
+(for example `https://www.aesop.com - calm, lots of space`). When you press **Show me 3 directions**,
+the app first opens each one in Chrome, takes pictures at computer and phone size, and measures its
+fonts, colours and spacing (`app/tools/capture-references.js`). Claude studies the pictures and writes
+`REFERENCES.md`: what works about the layout, lettering and style, and what suits your business.
+
+- The designs take ideas only. They never copy a site's words, pictures, code, logo or exact colours.
+- If a site won't open in the browser, Firecrawl is tried instead (uses a few credits). If that fails too, the app says so and carries on.
+- The pictures and notes stay in the business's folder on your PC. They never go into the finished website.
+- Changed the links? The app looks again the next time you ask for directions, or press **Look at them now**.
 
 ## ChatGPT photo prompts
 
@@ -139,7 +154,7 @@ copy of the skills, its own Claude conversation and git undo history.
 | Taste Skill (`design-taste-frontend`) | Art director: picks the design direction | `.claude/skills/design-taste-frontend` |
 | Impeccable (`/impeccable ...`, 24 commands) | Senior designer: critique, audit, layout, typeset, polish | `.claude/skills/impeccable`, `.claude/agents/impeccable-*` |
 | Emil Kowalski's skills (`emil-design-eng`, `animate`, `review-animations`, `improve-animations`, `break-ui`) | Motion specialist and stress tester | `.claude/skills/...` |
-| Playwright MCP | QA tester: drives a real browser | added by the app for each run, and in `.mcp.json` |
+| Playwright MCP | QA tester: drives a real browser | installed once by the app at a fixed version (`app/lib/browser.js`) and used in every step; also in `.mcp.json` |
 | Figma MCP (optional) | Reads and writes Figma files; sign in once with `/mcp` | `.mcp.json` |
 
 Sources: github.com/Leonxlnx/taste-skill and github.com/emilkowalski/skills (pinned in
@@ -153,4 +168,5 @@ The app itself is `app/server.js` (a small local web server, no packages needed)
 Each step runs `claude -p` inside that business's folder, continuing the same
 conversation, with file edits allowed and these tools pre-approved: Bash, file
 reading and editing, skills, helpers, web lookups and Playwright. Claude is told
-to stay inside the business folder. Press **Stop** at any time.
+to stay inside the business folder. The step that looks at reference websites is stricter:
+it gets its own conversation and can only read files, look at pages and write notes. Press **Stop** at any time.
