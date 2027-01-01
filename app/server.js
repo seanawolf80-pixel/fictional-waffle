@@ -23,6 +23,9 @@ const ADD_COMPONENT = path.join(__dirname, 'tools', 'add-component.js');
 const QA = path.join(__dirname, 'tools', 'qa.js');
 const KIT_README = path.join(__dirname, 'kit', 'components', 'README.md');
 const designEngine = require('./lib/design-engine');
+const references = require('./lib/references');
+const CAPTURE_REFERENCES = path.join(__dirname, 'tools', 'capture-references.js');
+const { mcpServer } = require('./lib/browser');
 
 const ROOT = path.resolve(__dirname, '..');
 const KIT = ROOT; // .claude/skills and .claude/agents live here
@@ -74,12 +77,13 @@ async function findClaude() {
   return cmd ? { file: cmd, shell: true } : null;
 }
 
+const findChrome = () => (IS_WIN
+    ? [process.env['PROGRAMFILES'], process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean).map(p => path.join(p, 'Google', 'Chrome', 'Application', 'chrome.exe'))
+    : process.platform === 'darwin' ? ['/Applications/Google Chrome.app'] : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/opt/pw-browsers/chromium']).some(p => fs.existsSync(p));
+
 async function health() {
   claudeBin = await findClaude();
   const git = await which('git');
-  const chromePaths = IS_WIN
-    ? [process.env['PROGRAMFILES'], process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean).map(p => path.join(p, 'Google', 'Chrome', 'Application', 'chrome.exe'))
-    : process.platform === 'darwin' ? ['/Applications/Google Chrome.app'] : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/opt/pw-browsers/chromium'];
   const skills = ['design-taste-frontend', 'impeccable', 'emil-design-eng', 'animate', 'review-animations', 'improve-animations', 'break-ui']
     .map(s => ({ name: s, ok: fs.existsSync(path.join(KIT, '.claude', 'skills', s, 'SKILL.md')) }));
   const claudeVersion = claudeBin ? await version(claudeBin.file, ['--version'], { shell: claudeBin.shell }) : null;
@@ -87,7 +91,7 @@ async function health() {
     node: { ok: Number(process.versions.node.split('.')[0]) >= 18, version: process.versions.node },
     claude: { ok: !!claudeVersion, version: claudeVersion, path: claudeBin && claudeBin.file },
     git: { ok: !!git, path: git && git[0] },
-    chrome: { ok: chromePaths.some(p => fs.existsSync(p)) },
+    chrome: { ok: findChrome() },
     skills,
     photoKey: { ok: settings.publicView().hasKey },
     firecrawl: { ok: settings.publicView().hasFirecrawl },
@@ -105,10 +109,9 @@ function copyDir(src, dst) {
   }
 }
 
-function mcpConfigFor(dir) {
-  const cfg = { mcpServers: { playwright: IS_WIN
-    ? { command: 'cmd', args: ['/c', 'npx', '@playwright/mcp@latest'] }
-    : { command: 'npx', args: ['@playwright/mcp@latest'] } } };
+function mcpConfigFor(dir, say) {
+  // Every Windows PC has Edge, so use that when Chrome isn't installed.
+  const cfg = { mcpServers: { playwright: mcpServer(path.join(dir, '.app', 'browser'), IS_WIN && !findChrome(), say) } };
   const file = path.join(dir, '.app', 'mcp.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(cfg, null, 2));
@@ -150,6 +153,8 @@ function projectView(slug) {
   let brandMd = null; try { brandMd = fs.readFileSync(path.join(dir, 'BRAND.md'), 'utf8'); } catch {}
   let currentMd = null; try { currentMd = fs.readFileSync(path.join(dir, 'CURRENT-SITE.md'), 'utf8'); } catch {}
   const photos = fs.existsSync(path.join(dir, 'photos')) ? fs.readdirSync(path.join(dir, 'photos')).filter(f => !f.startsWith('.')) : [];
+  const refs = references.wanted(p.brief), refsRead = p.referencesFor === references.keyOf(p.brief) && !!readText(path.join(dir, 'REFERENCES.md'));
+  let refSites = []; if (refsRead) try { refSites = JSON.parse(fs.readFileSync(path.join(dir, 'references', 'index.json'), 'utf8')); } catch {}
   const job = jobs.get(slug);
   let seo = null; try { seo = JSON.parse(fs.readFileSync(path.join(dir, 'seo-score.json'), 'utf8')); } catch {}
   let seoReport = null; try { seoReport = fs.readFileSync(path.join(dir, 'SEO-REPORT.md'), 'utf8'); } catch {}
@@ -162,7 +167,8 @@ function projectView(slug) {
     running: job ? { stage: job.stage, queue: job.queue, startedAt: job.startedAt } : null,
     previewUrl: p.previewPort ? `http://localhost:${p.previewPort}/` : null,
     stages: { ...Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.title])), import: 'Bring the site in' },
-    shots: listShots(dir),
+    shots: listShots(dir), finalShots: listFinal(dir),
+    references: { links: refs, extra: Math.max(0, references.parse(p.brief.likes).length - refs.length), read: refsRead, sites: refSites, notes: refsRead ? readText(path.join(dir, 'REFERENCES.md')) : null },
     designPlan: designEngine.plan(p.brief), industries: designEngine.INDUSTRY_CHOICES(),
     qa: (() => { try { const q = JSON.parse(fs.readFileSync(path.join(dir, 'qa-report.json'), 'utf8')); return { checkedAt: q.checkedAt, errors: q.errors, warnings: q.warnings, lighthouse: q.lighthouse, issues: q.issues.slice(0, 60) }; } catch { return null; } })(),
     qaRunning: qaRunning.has(slug),
@@ -246,8 +252,34 @@ function toolSummary(name, input = {}) {
 
 function quoteWin(a) { return /[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a; }
 
+// Visit the reference websites in a real browser. The app does this itself, so Claude only ever looks at the results.
+function captureReferences(slug) {
+  const p = readProject(slug), dir = projDir(slug), list = path.join(dir, '.app', 'references.json');
+  fs.mkdirSync(path.dirname(list), { recursive: true });
+  fs.writeFileSync(list, JSON.stringify(references.wanted(p.brief)));
+  fs.rmSync(path.join(dir, 'REFERENCES.md'), { force: true });
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [CAPTURE_REFERENCES, '--list', list, '--out', 'references'], { cwd: dir, windowsHide: true });
+    const job = jobs.get(slug); if (job) job.child = child;
+    let buf = '', errOut = '';
+    child.stdout.on('data', d => { buf += d; const lines = buf.split('\n'); buf = lines.pop(); for (const l of lines) if (l.trim()) emit(slug, { kind: 'info', text: l.trim() }); });
+    child.stderr.on('data', d => { errOut += d; });
+    child.on('error', e => { errOut += e.message; });
+    child.on('close', code => {
+      const stopped = job && job.stopped;
+      if (code !== 0) emit(slug, { kind: 'error', text: stopped ? 'Stopped.' : `${errOut.trim().split('\n')[0].slice(0, 300) || 'The reference websites could not be opened.'} Check the links in the brief.` });
+      resolve(code === 0 && !stopped);
+    });
+  });
+}
+
 function runOnce(slug, stageKey, extra) {
   return new Promise(async (resolve) => {
+    const def = stages[stageKey];
+    if (stageKey === 'references') {
+      emit(slug, { kind: 'stage', stage: stageKey, title: def.title });
+      if (!(await captureReferences(slug))) return resolve(false);
+    }
     const p = readProject(slug);
     const port = await ensurePreview(p);
     const guideCopy = path.join(projDir(slug), '.app', 'photo-guide.md');
@@ -259,19 +291,24 @@ function runOnce(slug, stageKey, extra) {
     designEngine.writePlan(projDir(slug), p.brief, ROOT);
     const ctx = { previewUrl: `http://localhost:${port}/`, makePhoto: MAKE_PHOTO, photoGuide: '.app/photo-guide.md', fetchSite: FETCH_SITE, seoCheck: SEO_CHECK,
       addLibrary: ADD_LIBRARY, fonts: FONTS, addComponent: ADD_COMPONENT, qa: QA, kitReadme: KIT_README, live: p.netlify && p.netlify.url ? (p.netlify.domain ? `https://${p.netlify.domain}` : p.netlify.url) : '' };
-    const has = { brand: fs.existsSync(path.join(projDir(slug), 'BRAND.md')), current: fs.existsSync(path.join(projDir(slug), 'CURRENT-SITE.md')), shop: needsShop(p.brief), improve: p.mode === 'improve' };
+    const has = { brand: fs.existsSync(path.join(projDir(slug), 'BRAND.md')), current: fs.existsSync(path.join(projDir(slug), 'CURRENT-SITE.md')), shop: needsShop(p.brief), improve: p.mode === 'improve',
+      references: references.wanted(p.brief).length > 0 && fs.existsSync(path.join(projDir(slug), 'REFERENCES.md')) };
     const prompt = stages[stageKey].prompt(p.brief, extra || '', ctx) + contextRules(stageKey, has, ctx);
     if (!claudeBin) claudeBin = await findClaude();
     if (!claudeBin) { emit(slug, { kind: 'error', text: 'Claude Code was not found on this computer. See the setup steps in the README.' }); return resolve(false); }
-    const tools = ['Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'Skill', 'Task', 'TodoWrite', 'WebFetch', 'WebSearch', 'mcp__playwright'];
+    const tools = def.tools || ['Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'Skill', 'Task', 'TodoWrite', 'WebFetch', 'WebSearch', 'mcp__playwright'];
+    let mcpConfig;
+    try { mcpConfig = mcpConfigFor(projDir(slug), text => emit(slug, { kind: 'info', text })); }
+    catch (e) { emit(slug, { kind: 'error', text: `Claude's browser could not be set up, so this step was not started. Check you're online and try again. (${e.message.slice(0, 300)})` }); return resolve(false); }
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
-      '--mcp-config', mcpConfigFor(projDir(slug)), '--strict-mcp-config', '--allowedTools', ...tools,
-      ...(p.sessionStarted ? ['--resume', p.sessionId] : ['--session-id', p.sessionId])];
+      '--mcp-config', mcpConfig, '--strict-mcp-config', '--allowedTools', ...tools,
+      ...(def.blockedTools ? ['--disallowedTools', ...def.blockedTools] : []),
+      ...(def.ownSession ? ['--session-id', crypto.randomUUID()] : p.sessionStarted ? ['--resume', p.sessionId] : ['--session-id', p.sessionId])];
     const child = spawn(claudeBin.file, claudeBin.shell ? args.map(quoteWin) : args, {
       cwd: projDir(slug), shell: claudeBin.shell, windowsHide: true, env: { ...process.env, FORCE_COLOR: '0' },
     });
     const job = jobs.get(slug); if (job) job.child = child;
-    emit(slug, { kind: 'stage', stage: stageKey, title: stages[stageKey].title });
+    if (stageKey !== 'references') emit(slug, { kind: 'stage', stage: stageKey, title: def.title });
     child.stdin.end(prompt);
     let buf = '', stderr = '', ok = false, gotResult = false;
     child.stdout.on('data', d => {
@@ -280,7 +317,10 @@ function runOnce(slug, stageKey, extra) {
         const lineStr = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
         if (!lineStr) continue;
         let m; try { m = JSON.parse(lineStr); } catch { continue; }
-        if (m.type === 'system' && m.subtype === 'init' && !p.sessionStarted) { p.sessionStarted = true; writeProject(p); }
+        if (m.type === 'system' && m.subtype === 'init') {
+          if (!p.sessionStarted && !def.ownSession) { p.sessionStarted = true; writeProject(p); }
+          if ((m.mcp_servers || []).some(s => s.name === 'playwright' && s.status === 'failed')) emit(slug, { kind: 'error', text: 'Claude\'s browser could not start, so this step can\'t open pages to check them. Make sure Google Chrome is installed and you\'re online, then run this step again.' });
+        }
         if (m.type === 'assistant' && m.message && Array.isArray(m.message.content)) {
           for (const c of m.message.content) {
             if (c.type === 'text' && c.text.trim()) emit(slug, { kind: 'text', text: c.text });
@@ -295,7 +335,7 @@ function runOnce(slug, stageKey, extra) {
     });
     child.stderr.on('data', d => { stderr += d; });
     child.on('error', e => { emit(slug, { kind: 'error', text: `Could not start Claude Code: ${e.message}` }); });
-    child.on('close', (code) => {
+    child.on('close', async (code) => {
       const j = jobs.get(slug);
       if (j && j.stopped) { emit(slug, { kind: 'error', text: 'Stopped.' }); return resolve(false); }
       if (!gotResult) {
@@ -310,6 +350,13 @@ function runOnce(slug, stageKey, extra) {
         const gen = path.join(projDir(slug), 'photos', 'generated');
         const made = fs.existsSync(gen) ? fs.readdirSync(gen).filter(f => /\.(png|jpe?g|webp)$/i.test(f)).length : 0;
         if (!made) { ok = false; emit(slug, { kind: 'error', text: 'No photos were made. Check the message above: usually the Google key needs billing turned on (aistudio.google.com, Billing). Then press "Generate photos for empty spots" again.' }); }
+      }
+      if (ok && stageKey === 'references') {
+        if (!fs.existsSync(path.join(projDir(slug), 'REFERENCES.md'))) { ok = false; emit(slug, { kind: 'error', text: 'Claude finished without writing its notes on the reference websites. Press "Look at them again" to retry.' }); }
+        else {
+          const q = readProject(slug); q.referencesFor = JSON.stringify(JSON.parse(readText(path.join(projDir(slug), '.app', 'references.json')))); writeProject(q);
+          await git(projDir(slug), ['add', 'REFERENCES.md', 'references']); await git(projDir(slug), ['commit', '-q', '-m', 'Notes on the reference websites', '--', 'REFERENCES.md', 'references']);
+        }
       }
       if (ok) {
         const q = readProject(slug); q.done[stageKey] = new Date().toISOString(); writeProject(q);
@@ -345,6 +392,12 @@ function listShots(dir) {
   const before = read('before'), after = read('after');
   return [...new Set([...before, ...after])].sort((a, b) => (b.startsWith('index-') - a.startsWith('index-')) || a.localeCompare(b))
     .map(f => ({ name: f.replace(/\.png$/i, ''), before: before.includes(f), after: after.includes(f) }));
+}
+
+function listFinal(dir) {
+  let files = []; try { files = fs.readdirSync(path.join(dir, 'screenshots', 'final')).filter(f => /-(desktop|phone)\.png$/i.test(f)); } catch {}
+  return [...new Set(files.map(f => f.replace(/-(desktop|phone)\.png$/i, '')))].sort((a, b) => (b === 'index') - (a === 'index') || a.localeCompare(b))
+    .map(name => ({ name, desktop: files.includes(`${name}-desktop.png`), phone: files.includes(`${name}-phone.png`) }));
 }
 
 const git = (dir, args) => new Promise(r => execFile('git', args, { cwd: dir, windowsHide: true, maxBuffer: 20 * 1024 * 1024 }, (err, out, errOut) => r({ ok: !err, out: String(out || '') + String(errOut || '') })));
@@ -430,7 +483,7 @@ async function runQueue(slug, queue) {
       if (job.stopped) break;
       job.stage = item.stage; job.queue = job.queue.slice(1);
       const ok = await runOnce(slug, item.stage, item.extra);
-      if (!ok && !['genphotos', 'chatgptprompts', 'existing'].includes(item.stage)) break; // optional extras shouldn't stop the rest
+      if (!ok && !['genphotos', 'chatgptprompts', 'existing', 'references'].includes(item.stage)) break; // optional extras shouldn't stop the rest
     }
   } finally {
     jobs.delete(slug);
@@ -547,6 +600,7 @@ const server = http.createServer(async (req, res) => {
         queue = [{ stage: body.stage, extra: body.extra }];
         if (body.stage === 'directions') {
           const v = projectView(slug);
+          if (v.references.links.length && !v.references.read) queue.unshift({ stage: 'references' });
           if (v.brief.website && !v.done.existing) queue.unshift({ stage: 'existing' });
           if (v.brandFiles.length && !v.done.brand) queue.unshift({ stage: 'brand' });
         }
@@ -554,6 +608,7 @@ const server = http.createServer(async (req, res) => {
       else return send(res, 400, { error: 'Unknown step' });
       if (!queue.length) return send(res, 400, { error: 'Every step has already run.' });
       if (queue.some(q => q.stage === 'existing') && !readProject(slug).brief.website) return send(res, 400, { error: 'Add the current website address to the brief first.' });
+      if (queue.some(q => q.stage === 'references') && !references.wanted(readProject(slug).brief).length) return send(res, 400, { error: 'Add at least one website link under "Reference websites I like" in the brief first.' });
       if (queue.some(q => q.stage === 'brand') && !projectView(slug).brandFiles.length) return send(res, 400, { error: 'Upload the brand guide first.' });
       if (!queue.length) return send(res, 400, { error: 'Nothing to run.' });
       if (body.stage === 'genphotos' && !settings.publicView().hasKey) return send(res, 400, { error: 'Add a Google API key on the Settings page first.' });
@@ -644,6 +699,12 @@ const server = http.createServer(async (req, res) => {
       const f = safeJoin(path.join(projDir(slug), 'screenshots'), url.searchParams.get('f') || '');
       if (!f || !/\.png$/i.test(f) || !fs.existsSync(f)) return send(res, 404, { error: 'Not found' });
       return send(res, 200, fs.readFileSync(f), 'image/png');
+    }
+
+    if (action === 'refshot' && req.method === 'GET') {
+      const f = safeJoin(path.join(projDir(slug), 'references'), url.searchParams.get('f') || '');
+      if (!f || !/\.(png|jpg|webp)$/i.test(f) || !fs.existsSync(f)) return send(res, 404, { error: 'Not found' });
+      return send(res, 200, fs.readFileSync(f), MIME[path.extname(f).toLowerCase()]);
     }
 
     if (action === 'restore' && req.method === 'POST') {

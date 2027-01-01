@@ -60,6 +60,10 @@
       "package": "playwright-core", "version": "1.65.2", "docs": "https://playwright.dev/", "licence": "Apache-2.0",
       "qaOnly": true, "useFor": "Drives the installed Chrome for the QA tool. Never shipped in a client site."
     },
+    "playwright-mcp": {
+      "package": "@playwright/mcp", "version": "0.0.88", "docs": "https://github.com/microsoft/playwright-mcp", "licence": "Apache-2.0",
+      "qaOnly": true, "useFor": "Lets Claude drive the installed Chrome while it builds and checks a site. Never shipped in a client site."
+    },
     "lighthouse": {
       "package": "lighthouse", "version": "13.7.0", "docs": "https://developer.chrome.com/docs/lighthouse/", "licence": "Apache-2.0",
       "qaOnly": true, "useFor": "Performance, accessibility, best-practice and SEO scores in the QA tool (run with npx). Never shipped in a client site."
